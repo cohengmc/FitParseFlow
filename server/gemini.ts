@@ -80,15 +80,28 @@ Be thorough and capture all workout information visible in the image.`;
       contents: contents,
     });
 
-    const rawJson = response.text;
+    console.log("Gemini response object:", JSON.stringify(response, null, 2));
+    
+    // Extract text from response - it might be a property or in candidates
+    let rawJson = response.text;
+    if (!rawJson && response.candidates && response.candidates.length > 0) {
+      const content = response.candidates[0].content;
+      if (content && content.parts && content.parts.length > 0) {
+        rawJson = content.parts[0].text;
+      }
+    }
+    
+    console.log("Extracted JSON:", rawJson);
+    
     if (rawJson) {
       const data: StructuredWorkout = JSON.parse(rawJson);
       return data;
     } else {
       throw new Error("Empty response from Gemini");
     }
-  } catch (error) {
-    throw new Error(`Failed to process workout image: ${error}`);
+  } catch (error: any) {
+    console.error("Gemini error:", error);
+    throw new Error(`Failed to process workout image: ${error.message || error}`);
   }
 }
 
@@ -113,14 +126,27 @@ Extract exercises, sets, reps, weights, durations, distances, and any relevant m
       contents: text,
     });
 
-    const rawJson = response.text;
+    console.log("Gemini response object:", JSON.stringify(response, null, 2));
+    
+    // Extract text from response - it might be a property or in candidates
+    let rawJson = response.text;
+    if (!rawJson && response.candidates && response.candidates.length > 0) {
+      const content = response.candidates[0].content;
+      if (content && content.parts && content.parts.length > 0) {
+        rawJson = content.parts[0].text;
+      }
+    }
+    
+    console.log("Extracted JSON:", rawJson);
+    
     if (rawJson) {
       const data: StructuredWorkout = JSON.parse(rawJson);
       return data;
     } else {
       throw new Error("Empty response from Gemini");
     }
-  } catch (error) {
-    throw new Error(`Failed to process workout text: ${error}`);
+  } catch (error: any) {
+    console.error("Gemini error:", error);
+    throw new Error(`Failed to process workout text: ${error.message || error}`);
   }
 }
