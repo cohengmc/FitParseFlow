@@ -1,45 +1,78 @@
 import { useState, useRef, useEffect } from "react";
 import { Mic, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 
-export function VoiceRecorder() {
+interface VoiceRecorderProps {
+  onProcess: (text: string) => void;
+  isProcessing?: boolean;
+}
+
+export function VoiceRecorder({ onProcess, isProcessing = false }: VoiceRecorderProps) {
   const [isRecording, setIsRecording] = useState(false);
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [transcript, setTranscript] = useState("");
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioLevels, setAudioLevels] = useState<number[]>([0, 0, 0, 0, 0]);
   
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const recognitionRef = useRef<any>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const animationRef = useRef<number | null>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
+    // Check if browser supports speech recognition
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    
+    if (SpeechRecognition) {
+      recognitionRef.current = new SpeechRecognition();
+      recognitionRef.current.continuous = true;
+      recognitionRef.current.interimResults = true;
+      
+      recognitionRef.current.onresult = (event: any) => {
+        let finalTranscript = '';
+        
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += transcript + ' ';
+          }
+        }
+        
+        if (finalTranscript) {
+          setTranscript(prev => prev + finalTranscript);
+        }
+      };
+      
+      recognitionRef.current.onerror = (event: any) => {
+        console.error('Speech recognition error:', event.error);
+        toast({
+          title: "Recording Error",
+          description: "Could not access microphone. Please check permissions.",
+          variant: "destructive",
+        });
+        stopRecording();
+      };
+    }
+
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
       if (animationRef.current) cancelAnimationFrame(animationRef.current);
     };
-  }, []);
+  }, [toast]);
 
   const startRecording = async () => {
+    if (!recognitionRef.current) {
+      toast({
+        title: "Not Supported",
+        description: "Speech recognition is not supported in your browser. Try Chrome or Edge.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-      chunksRef.current = [];
-
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          chunksRef.current.push(e.data);
-        }
-      };
-
-      mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
-        setAudioBlob(blob);
-        stream.getTracks().forEach(track => track.stop());
-      };
-
-      mediaRecorder.start();
+      setTranscript("");
+      recognitionRef.current.start();
       setIsRecording(true);
       setRecordingTime(0);
 
@@ -54,13 +87,18 @@ export function VoiceRecorder() {
       };
       animateLevels();
     } catch (err) {
-      console.error('Error accessing microphone:', err);
+      console.error('Error starting recording:', err);
+      toast({
+        title: "Error",
+        description: "Could not start recording",
+        variant: "destructive",
+      });
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
+    if (recognitionRef.current && isRecording) {
+      recognitionRef.current.stop();
       setIsRecording(false);
       if (timerRef.current) {
         clearInterval(timerRef.current);
@@ -75,13 +113,12 @@ export function VoiceRecorder() {
   };
 
   const deleteRecording = () => {
-    setAudioBlob(null);
+    setTranscript("");
     setRecordingTime(0);
   };
 
   const handleProcess = () => {
-    console.log('Processing audio:', audioBlob);
-    // TODO: Add actual processing logic
+    onProcess(transcript);
   };
 
   const formatTime = (seconds: number) => {
@@ -93,7 +130,7 @@ export function VoiceRecorder() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col items-center justify-center gap-6 min-h-64">
-        {!audioBlob ? (
+        {!transcript ? (
           <>
             <div className="flex items-end justify-center gap-2 h-24">
               {audioLevels.map((level, i) => (
@@ -132,14 +169,16 @@ export function VoiceRecorder() {
           </>
         ) : (
           <>
-            <div className="text-center space-y-2">
+            <div className="text-center space-y-2 w-full">
               <p className="text-lg font-medium">Recording complete</p>
               <p className="text-sm text-muted-foreground font-mono">
                 Duration: {formatTime(recordingTime)}
               </p>
             </div>
             
-            <audio src={URL.createObjectURL(audioBlob)} controls className="w-full max-w-md" />
+            <div className="w-full max-w-md p-4 bg-muted/30 rounded-md">
+              <p className="text-sm">{transcript}</p>
+            </div>
             
             <div className="flex gap-3">
               <Button
@@ -152,9 +191,10 @@ export function VoiceRecorder() {
               </Button>
               <Button
                 onClick={handleProcess}
+                disabled={isProcessing}
                 data-testid="button-process-audio"
               >
-                Process Recording
+                {isProcessing ? 'Processing...' : 'Process Recording'}
               </Button>
             </div>
           </>

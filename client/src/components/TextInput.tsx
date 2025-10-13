@@ -3,12 +3,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
-export function TextInput() {
+interface TextInputProps {
+  onProcess: (text: string) => void;
+  isProcessing?: boolean;
+}
+
+export function TextInput({ onProcess, isProcessing = false }: TextInputProps) {
   const [text, setText] = useState("");
 
   const handleProcess = () => {
-    console.log('Processing text:', text);
-    // TODO: Add actual processing logic
+    onProcess(text);
   };
 
   return (
@@ -30,11 +34,11 @@ export function TextInput() {
 
       <Button
         onClick={handleProcess}
-        disabled={!text.trim()}
+        disabled={!text.trim() || isProcessing}
         className="w-full"
         data-testid="button-process-text"
       >
-        Process Workout Description
+        {isProcessing ? 'Processing...' : 'Process Workout Description'}
       </Button>
     </div>
   );

@@ -2,7 +2,12 @@ import { useState, useCallback } from "react";
 import { Upload, X, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export function ImageUpload() {
+interface ImageUploadProps {
+  onProcess: (files: File[]) => void;
+  isProcessing?: boolean;
+}
+
+export function ImageUpload({ onProcess, isProcessing = false }: ImageUploadProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -47,8 +52,7 @@ export function ImageUpload() {
   };
 
   const handleProcess = () => {
-    console.log('Processing images:', files);
-    // TODO: Add actual processing logic
+    onProcess(files);
   };
 
   return (
@@ -115,9 +119,10 @@ export function ImageUpload() {
           <Button 
             onClick={handleProcess} 
             className="w-full"
+            disabled={isProcessing}
             data-testid="button-process-images"
           >
-            Process {files.length} {files.length === 1 ? 'Image' : 'Images'}
+            {isProcessing ? 'Processing...' : `Process ${files.length} ${files.length === 1 ? 'Image' : 'Images'}`}
           </Button>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InputTabs } from "@/components/InputTabs";
@@ -7,6 +8,8 @@ import { WorkoutCard, type WorkoutData } from "@/components/WorkoutCard";
 import { StructuredDataView } from "@/components/StructuredDataView";
 import { ProcessingOverlay } from "@/components/ProcessingOverlay";
 import { Activity, Plus } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import {
   Dialog,
   DialogContent,
@@ -14,54 +17,155 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-//todo: remove mock functionality
-const mockWorkouts: WorkoutData[] = [
-  {
-    id: '1',
-    date: 'Oct 13, 2025',
-    type: 'Strength Training',
-    exercises: [
-      { name: 'Back Squat', sets: 5, reps: 5, weight: '225 lbs' },
-      { name: 'Bench Press', sets: 3, reps: 8, weight: '185 lbs' },
-      { name: 'Deadlift', sets: 3, reps: 5, weight: '315 lbs' }
-    ],
-    notes: 'Great session, felt strong throughout',
-    heartRate: 145,
-    calories: 450
-  },
-  {
-    id: '2',
-    date: 'Oct 12, 2025',
-    type: 'Running',
-    exercises: [
-      { name: 'Long Run', duration: '45:30', distance: '5.2 mi' }
-    ],
-    notes: 'Perfect weather for a morning run',
-    heartRate: 159,
-    calories: 520
-  },
-  {
-    id: '3',
-    date: 'Oct 10, 2025',
-    type: 'CrossFit',
-    exercises: [
-      { name: 'ATG + HSPU', sets: 3, reps: 10 },
-      { name: 'Wall Sit', duration: '2:00' },
-      { name: 'Pull-ups', sets: 5, reps: 10 }
-    ],
-    heartRate: 168,
-    calories: 380
-  },
-];
-
 export default function Home() {
   const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
   const [selectedWorkout, setSelectedWorkout] = useState<WorkoutData | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  //todo: remove mock functionality - replace with empty array
-  const [workouts, setWorkouts] = useState<WorkoutData[]>(mockWorkouts);
+  const [structuredData, setStructuredData] = useState<any>(null);
+  const { toast } = useToast();
+
+  const { data: workouts = [] } = useQuery<WorkoutData[]>({
+    queryKey: ['/api/workouts'],
+  });
+
+  const createWorkoutMutation = useMutation({
+    mutationFn: async (workout: any) => {
+      return fetch('/api/workouts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(workout),
+      }).then(res => res.json());
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/workouts'] });
+      setStructuredData(null);
+      setIsLogDialogOpen(false);
+      toast({
+        title: "Success!",
+        description: "Workout saved successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save workout",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleProcessImage = async (files: File[]) => {
+    if (files.length === 0) return;
+
+    setIsProcessing(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', files[0]);
+
+      const response = await fetch('/api/process-image', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to process image');
+      }
+
+      const data = await response.json();
+      setStructuredData(data);
+      
+      toast({
+        title: "Image Processed!",
+        description: "Workout data extracted successfully",
+      });
+    } catch (error) {
+      console.error('Error processing image:', error);
+      toast({
+        title: "Processing Error",
+        description: "Failed to extract workout data from image",
+        variant: "destructive",
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleProcessVoice = async (text: string) => {
+    if (!text.trim()) return;
+
+    setIsProcessing(true);
+    try {
+      const response = await fetch('/api/process-text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to process voice');
+      }
+
+      const data = await response.json();
+      setStructuredData(data);
+      
+      toast({
+        title: "Voice Processed!",
+        description: "Workout data extracted successfully",
+      });
+    } catch (error) {
+      console.error('Error processing voice:', error);
+      toast({
+        title: "Processing Error",
+        description: "Failed to extract workout data from voice",
+        variant: "destructive",
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleProcessText = async (text: string) => {
+    if (!text.trim()) return;
+
+    setIsProcessing(true);
+    try {
+      const response = await fetch('/api/process-text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to process text');
+      }
+
+      const data = await response.json();
+      setStructuredData(data);
+      
+      toast({
+        title: "Text Processed!",
+        description: "Workout data structured successfully",
+      });
+    } catch (error) {
+      console.error('Error processing text:', error);
+      toast({
+        title: "Processing Error",
+        description: "Failed to structure workout data",
+        variant: "destructive",
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleSaveWorkout = () => {
+    if (structuredData) {
+      createWorkoutMutation.mutate(structuredData);
+    }
+  };
 
   const handleLogWorkout = () => {
+    setStructuredData(null);
     setIsLogDialogOpen(true);
   };
 
@@ -118,9 +222,28 @@ export default function Home() {
       <Dialog open={isLogDialogOpen} onOpenChange={setIsLogDialogOpen}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Log New Workout</DialogTitle>
+            <DialogTitle>
+              {structuredData ? 'Review Workout Data' : 'Log New Workout'}
+            </DialogTitle>
           </DialogHeader>
-          <InputTabs />
+          
+          {structuredData ? (
+            <StructuredDataView
+              workout={{
+                id: 'preview',
+                ...structuredData,
+                createdAt: new Date(),
+              }}
+              onSave={handleSaveWorkout}
+            />
+          ) : (
+            <InputTabs
+              onProcessImage={handleProcessImage}
+              onProcessVoice={handleProcessVoice}
+              onProcessText={handleProcessText}
+              isProcessing={isProcessing}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
@@ -132,10 +255,7 @@ export default function Home() {
           {selectedWorkout && (
             <StructuredDataView
               workout={selectedWorkout}
-              onSave={() => {
-                console.log('Saved:', selectedWorkout);
-                setSelectedWorkout(null);
-              }}
+              onSave={() => setSelectedWorkout(null)}
             />
           )}
         </DialogContent>

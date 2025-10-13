@@ -54,7 +54,7 @@ export class MemStorage implements IStorage {
       ...insertWorkout, 
       id,
       createdAt: new Date()
-    };
+    } as Workout;
     this.workouts.set(id, workout);
     return workout;
   }
