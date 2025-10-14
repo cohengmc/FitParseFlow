@@ -72,7 +72,8 @@ export default function Home() {
         throw new Error('Failed to process image');
       }
 
-      const sessions: Session[] = await response.json();
+      const data = await response.json();
+      const sessions: Session[] = data.sessions || [];
       setStructuredSessions(sessions);
       
       toast({
@@ -106,7 +107,8 @@ export default function Home() {
         throw new Error('Failed to process voice');
       }
 
-      const sessions: Session[] = await response.json();
+      const data = await response.json();
+      const sessions: Session[] = data.sessions || [];
       setStructuredSessions(sessions);
       
       toast({
@@ -140,7 +142,8 @@ export default function Home() {
         throw new Error('Failed to process text');
       }
 
-      const sessions: Session[] = await response.json();
+      const data = await response.json();
+      const sessions: Session[] = data.sessions || [];
       setStructuredSessions(sessions);
       
       toast({
