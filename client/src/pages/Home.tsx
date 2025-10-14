@@ -9,19 +9,20 @@ import { StructuredDataView } from "@/components/StructuredDataView";
 import { ProcessingOverlay } from "@/components/ProcessingOverlay";
 import { Activity, Plus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { queryClient, apiRequest } from "@/lib/queryClient";
+import { queryClient } from "@/lib/queryClient";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { Session } from "@shared/schema";
 
 export default function Home() {
   const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
   const [selectedWorkout, setSelectedWorkout] = useState<WorkoutData | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [structuredData, setStructuredData] = useState<any>(null);
+  const [structuredSessions, setStructuredSessions] = useState<Session[] | null>(null);
   const { toast } = useToast();
 
   const { data: workouts = [] } = useQuery<WorkoutData[]>({
@@ -29,16 +30,16 @@ export default function Home() {
   });
 
   const createWorkoutMutation = useMutation({
-    mutationFn: async (workout: any) => {
+    mutationFn: async (sessions: Session[]) => {
       return fetch('/api/workouts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(workout),
+        body: JSON.stringify({ sessions }),
       }).then(res => res.json());
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/workouts'] });
-      setStructuredData(null);
+      setStructuredSessions(null);
       setIsLogDialogOpen(false);
       toast({
         title: "Success!",
@@ -71,12 +72,12 @@ export default function Home() {
         throw new Error('Failed to process image');
       }
 
-      const data = await response.json();
-      setStructuredData(data);
+      const sessions: Session[] = await response.json();
+      setStructuredSessions(sessions);
       
       toast({
         title: "Image Processed!",
-        description: "Workout data extracted successfully",
+        description: `Extracted ${sessions.length} session${sessions.length !== 1 ? 's' : ''} from image`,
       });
     } catch (error) {
       console.error('Error processing image:', error);
@@ -105,12 +106,12 @@ export default function Home() {
         throw new Error('Failed to process voice');
       }
 
-      const data = await response.json();
-      setStructuredData(data);
+      const sessions: Session[] = await response.json();
+      setStructuredSessions(sessions);
       
       toast({
         title: "Voice Processed!",
-        description: "Workout data extracted successfully",
+        description: `Extracted ${sessions.length} session${sessions.length !== 1 ? 's' : ''} from voice`,
       });
     } catch (error) {
       console.error('Error processing voice:', error);
@@ -139,12 +140,12 @@ export default function Home() {
         throw new Error('Failed to process text');
       }
 
-      const data = await response.json();
-      setStructuredData(data);
+      const sessions: Session[] = await response.json();
+      setStructuredSessions(sessions);
       
       toast({
         title: "Text Processed!",
-        description: "Workout data structured successfully",
+        description: `Structured ${sessions.length} session${sessions.length !== 1 ? 's' : ''}`,
       });
     } catch (error) {
       console.error('Error processing text:', error);
@@ -159,13 +160,13 @@ export default function Home() {
   };
 
   const handleSaveWorkout = () => {
-    if (structuredData) {
-      createWorkoutMutation.mutate(structuredData);
+    if (structuredSessions) {
+      createWorkoutMutation.mutate(structuredSessions);
     }
   };
 
   const handleLogWorkout = () => {
-    setStructuredData(null);
+    setStructuredSessions(null);
     setIsLogDialogOpen(true);
   };
 
@@ -223,15 +224,15 @@ export default function Home() {
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {structuredData ? 'Review Workout Data' : 'Log New Workout'}
+              {structuredSessions ? 'Review Workout Data' : 'Log New Workout'}
             </DialogTitle>
           </DialogHeader>
           
-          {structuredData ? (
+          {structuredSessions ? (
             <StructuredDataView
               workout={{
                 id: 'preview',
-                ...structuredData,
+                sessions: structuredSessions,
                 createdAt: new Date(),
               }}
               onSave={handleSaveWorkout}
@@ -255,7 +256,6 @@ export default function Home() {
           {selectedWorkout && (
             <StructuredDataView
               workout={selectedWorkout}
-              onSave={() => setSelectedWorkout(null)}
             />
           )}
         </DialogContent>

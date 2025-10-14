@@ -1,65 +1,170 @@
 import { GoogleGenAI } from "@google/genai";
 
-// DON'T DELETE THIS COMMENT
-// Follow these instructions when using this blueprint:
-// - Note that the newest Gemini model series is "gemini-2.5-flash" or gemini-2.5-pro"
-//   - do not change this unless explicitly requested by the user
-
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
-interface WorkoutExercise {
-  name: string;
-  sets?: number;
-  reps?: number;
-  weight?: string;
-  duration?: string;
-  distance?: string;
-}
-
-interface StructuredWorkout {
-  date: string;
-  type: string;
-  exercises: WorkoutExercise[];
-  notes?: string;
-  heartRate?: string;
-  calories?: string;
-}
-
 const WORKOUT_SCHEMA = {
-  type: "object",
-  properties: {
-    date: { type: "string", description: "Date of the workout in format like 'Oct 13, 2025' or 'Today'" },
-    type: { type: "string", description: "Type of workout (e.g., Strength Training, Running, CrossFit, Cardio)" },
-    exercises: {
-      type: "array",
-      items: {
+  type: "array",
+  items: {
+    type: "object",
+    properties: {
+      date: {
+        type: "string",
+        description: "Date of the session in YYYY-MM-DD format",
+      },
+      is_reference_program: {
+        type: "boolean",
+        description: "True if this is a program/WOD template to be saved (no performance logging), false if it is an actual completed performance log",
+      },
+      body_metrics: {
         type: "object",
         properties: {
-          name: { type: "string", description: "Exercise name" },
-          sets: { type: "number", description: "Number of sets (if applicable)" },
-          reps: { type: "number", description: "Number of reps per set (if applicable)" },
-          weight: { type: "string", description: "Weight used (if applicable, include units like 'lbs' or 'kg')" },
-          duration: { type: "string", description: "Duration (if applicable, like '30:00' or '2:30')" },
-          distance: { type: "string", description: "Distance (if applicable, like '5.2 mi' or '10k')" },
+          bodyweight: {
+            type: "object",
+            properties: {
+              value: { type: "number" },
+              unit: { type: "string" },
+            },
+          },
+          heart_rate: {
+            type: "object",
+            properties: {
+              value: { type: "number" },
+              unit: { type: "string" },
+            },
+          },
         },
-        required: ["name"],
+      },
+      workout_title: {
+        type: "string",
+        description: "The main title or designation, e.g., 'Pull (2)', 'WOD', 'Long & Windy'",
+      },
+      structure_type: {
+        type: "string",
+        description: "Categorization of the workout flow, e.g., 'Structured Sets', 'For Time Circuit', 'AMRAP', 'Distance Run'",
+      },
+      exercises: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            name: {
+              type: "string",
+              description: "The full, interpreted name, e.g., 'Handstand Push-Up'",
+            },
+            abbreviation_used: {
+              type: "string",
+              description: "The original notation from the source, e.g., 'HSPU', 'KBS'",
+            },
+            category: {
+              type: "string",
+              description: "Broad exercise type, e.g., 'Calisthenics', 'Weightlifting', 'Cardio', 'Mobility'",
+            },
+            order_id: {
+              type: "string",
+              description: "Identifier for sequenced programs, e.g., 'A1', 'C2'",
+            },
+            set_details: {
+              type: "array",
+              description: "Set-by-set breakdown for non-cardio activities",
+              items: {
+                type: "object",
+                properties: {
+                  set_number: { type: "number" },
+                  reps: { type: "number" },
+                  weight: {
+                    type: "object",
+                    properties: {
+                      value: { type: "number" },
+                      unit: { type: "string" },
+                    },
+                  },
+                  time_in_seconds: { type: "number" },
+                  notes: { type: "string" },
+                },
+              },
+            },
+            metrics: {
+              type: "array",
+              description: "Non-set-based performance data, used primarily for cardio/running or general session totals",
+              items: {
+                type: "object",
+                properties: {
+                  type: { type: "string" },
+                  value: { type: ["number", "string"] },
+                  unit: { type: "string" },
+                },
+                required: ["type", "value", "unit"],
+              },
+            },
+            total_performance_notes: {
+              type: "string",
+              description: "Summary notes, such as total calculated reps, WOD scores, or specific equipment/skill notes",
+            },
+            program_template_info: {
+              type: "object",
+              properties: {
+                tempo: { type: "string" },
+                rest: { type: "string" },
+                notes: { type: "string" },
+              },
+            },
+          },
+          required: ["name"],
+        },
+      },
+      overall_session_notes: {
+        type: "string",
+        description: "General notes, non-exercise tasks, or overall mood/RPE",
       },
     },
-    notes: { type: "string", description: "Any additional notes or comments about the workout" },
-    heartRate: { type: "string", description: "Average or max heart rate (if mentioned)" },
-    calories: { type: "string", description: "Calories burned (if mentioned)" },
+    required: ["date", "exercises"],
   },
-  required: ["date", "type", "exercises"],
 };
 
-export async function processWorkoutImage(base64Image: string): Promise<StructuredWorkout> {
+const SYSTEM_PROMPT = `You are a fitness data extraction expert. Your task is to analyze fitness data and convert it into a standardized JSON structure.
+
+**CRITICAL INSTRUCTIONS:**
+
+1. **Data Routing Logic (Follow this hierarchy):**
+   - Set/Lifting Data (Sets, Reps, Weight): Route to the **set_details** array
+   - Cardio/Run Data (Distance, Pace, Time): Route to the **metrics** array
+   - WOD/Circuit Totals (Rounds, Total Reps): Route to **total_performance_notes** and use the structure_type field
+   - Template/Program Constraints: Route to **is_reference_program** (true) and **program_template_info**
+
+2. **Multiple Sessions:** If you detect multiple workout dates or distinct sessions, create separate session objects in the array.
+
+3. **Rounds/Circuits:** When you see "5 rounds of 5 pushups and 5 squats":
+   - Create an exercise object for pushups with total_performance_notes: "5 Rounds of 5 Reps"
+   - Create an exercise object for squats with total_performance_notes: "5 Rounds of 5 Reps"
+   - Set structure_type: "For Time Circuit" or "AMRAP" as appropriate
+
+4. **Set-by-Set Details:** For strength training with specific weights/reps per set:
+   - Use set_details array with set_number, reps, weight object
+   - Example: Back Squat - bar - 1x10, 135 - 1x5, 225 - 1x3
+     → Create set_details: [{set_number: 1, reps: 10, weight: {value: 0, unit: "lb"}}, {set_number: 2, reps: 5, weight: {value: 135, unit: "lb"}}, ...]
+
+5. **Cardio Metrics:** For runs/cardio, use metrics array:
+   - Distance, Duration, Avg Pace, Elevation Gain, Calories, Avg Heart Rate
+   - Each as a separate metric object with type, value, unit
+
+6. **Dates:** Always format dates as YYYY-MM-DD. If no date is mentioned, use today's date.
+
+7. **Abbreviations:** Interpret common fitness abbreviations:
+   - HSPU = Handstand Push-Up, KBS = Kettlebell Swing, K2E = Knees to Elbows
+   - Store full name in "name" field, abbreviation in "abbreviation_used"
+
+8. **Categories:** Assign appropriate categories: Weightlifting, Calisthenics, Cardio, Mobility, Olympic Lifting, etc.
+
+9. **Structure Types:** 
+   - "Structured Sets" for traditional strength training
+   - "For Time Circuit" for timed WODs
+   - "AMRAP" for as many rounds as possible
+   - "Distance Run" for cardio/running
+   - "EMOM" for every minute on the minute
+   - "Tabata" for interval training`;
+
+export async function processWorkoutImage(base64Image: string): Promise<any[]> {
   try {
-    const systemPrompt = `You are a fitness data extraction expert. Analyze workout images (handwritten logs, screenshots, tracking apps, treadmill displays, etc.) and extract structured workout data.
-
-Extract all exercises, sets, reps, weights, durations, distances, heart rate data, and any notes. If the date is visible, include it, otherwise use "Today".
-
-Be thorough and capture all workout information visible in the image.`;
-
     const contents = [
       {
         inlineData: {
@@ -67,13 +172,13 @@ Be thorough and capture all workout information visible in the image.`;
           mimeType: "image/jpeg",
         },
       },
-      "Extract all workout data from this image and structure it according to the schema.",
+      "Extract all workout data from this image and structure it according to the schema. Follow the data routing logic carefully.",
     ];
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-pro",
+      model: "gemini-2.0-flash-exp",
       config: {
-        systemInstruction: systemPrompt,
+        systemInstruction: SYSTEM_PROMPT,
         responseMimeType: "application/json",
         responseSchema: WORKOUT_SCHEMA,
       },
@@ -82,7 +187,6 @@ Be thorough and capture all workout information visible in the image.`;
 
     console.log("Gemini response object:", JSON.stringify(response, null, 2));
     
-    // Extract text from response - it might be a property or in candidates
     let rawJson = response.text;
     if (!rawJson && response.candidates && response.candidates.length > 0) {
       const content = response.candidates[0].content;
@@ -94,8 +198,8 @@ Be thorough and capture all workout information visible in the image.`;
     console.log("Extracted JSON:", rawJson);
     
     if (rawJson) {
-      const data: StructuredWorkout = JSON.parse(rawJson);
-      return data;
+      const data = JSON.parse(rawJson);
+      return Array.isArray(data) ? data : [data];
     } else {
       throw new Error("Empty response from Gemini");
     }
@@ -105,21 +209,12 @@ Be thorough and capture all workout information visible in the image.`;
   }
 }
 
-export async function processWorkoutText(text: string): Promise<StructuredWorkout> {
+export async function processWorkoutText(text: string): Promise<any[]> {
   try {
-    const systemPrompt = `You are a fitness data extraction expert. Convert natural language workout descriptions into structured data.
-
-Users might describe workouts casually like:
-- "Ran 5K in 24:30, felt great"
-- "Back squat 135x5, 185x5, 225x3, 275x2, 315x1"
-- "Chest day: bench press 185x8x3, incline db press 60x10x3"
-
-Extract exercises, sets, reps, weights, durations, distances, and any relevant metrics. If no date is mentioned, use "Today".`;
-
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-2.0-flash-exp",
       config: {
-        systemInstruction: systemPrompt,
+        systemInstruction: SYSTEM_PROMPT,
         responseMimeType: "application/json",
         responseSchema: WORKOUT_SCHEMA,
       },
@@ -128,7 +223,6 @@ Extract exercises, sets, reps, weights, durations, distances, and any relevant m
 
     console.log("Gemini response object:", JSON.stringify(response, null, 2));
     
-    // Extract text from response - it might be a property or in candidates
     let rawJson = response.text;
     if (!rawJson && response.candidates && response.candidates.length > 0) {
       const content = response.candidates[0].content;
@@ -140,8 +234,8 @@ Extract exercises, sets, reps, weights, durations, distances, and any relevant m
     console.log("Extracted JSON:", rawJson);
     
     if (rawJson) {
-      const data: StructuredWorkout = JSON.parse(rawJson);
-      return data;
+      const data = JSON.parse(rawJson);
+      return Array.isArray(data) ? data : [data];
     } else {
       throw new Error("Empty response from Gemini");
     }

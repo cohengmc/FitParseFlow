@@ -17,21 +17,77 @@ export const insertUserSchema = createInsertSchema(users).pick({
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
+export const weightSchema = z.object({
+  value: z.number(),
+  unit: z.string(),
+});
+
+export const setSchema = z.object({
+  set_number: z.number().optional(),
+  reps: z.number().optional(),
+  weight: weightSchema.optional(),
+  time_in_seconds: z.number().optional(),
+  notes: z.string().optional(),
+});
+
+export const metricSchema = z.object({
+  type: z.string(),
+  value: z.union([z.number(), z.string()]),
+  unit: z.string(),
+});
+
+export const programTemplateInfoSchema = z.object({
+  tempo: z.string().optional(),
+  rest: z.string().optional(),
+  notes: z.string().optional(),
+}).optional();
+
+export const exerciseSchema = z.object({
+  name: z.string(),
+  abbreviation_used: z.string().optional(),
+  category: z.string().optional(),
+  order_id: z.string().optional(),
+  set_details: z.array(setSchema).optional().default([]),
+  metrics: z.array(metricSchema).optional().default([]),
+  total_performance_notes: z.string().optional(),
+  program_template_info: programTemplateInfoSchema,
+});
+
+export const bodyMetricsSchema = z.object({
+  bodyweight: z.object({
+    value: z.number(),
+    unit: z.string(),
+  }).optional(),
+  heart_rate: z.object({
+    value: z.number(),
+    unit: z.string(),
+  }).optional(),
+}).optional();
+
+export const sessionSchema = z.object({
+  date: z.string(),
+  is_reference_program: z.boolean().optional().default(false),
+  body_metrics: bodyMetricsSchema,
+  workout_title: z.string().optional(),
+  structure_type: z.string().optional(),
+  exercises: z.array(exerciseSchema),
+  overall_session_notes: z.string().optional(),
+});
+
+export const fitnessLogSchema = z.array(sessionSchema);
+
+export type Weight = z.infer<typeof weightSchema>;
+export type Set = z.infer<typeof setSchema>;
+export type Metric = z.infer<typeof metricSchema>;
+export type ProgramTemplateInfo = z.infer<typeof programTemplateInfoSchema>;
+export type Exercise = z.infer<typeof exerciseSchema>;
+export type BodyMetrics = z.infer<typeof bodyMetricsSchema>;
+export type Session = z.infer<typeof sessionSchema>;
+export type FitnessLog = z.infer<typeof fitnessLogSchema>;
+
 export const workouts = pgTable("workouts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  date: text("date").notNull(),
-  type: text("type").notNull(),
-  exercises: jsonb("exercises").notNull().$type<Array<{
-    name: string;
-    sets?: number;
-    reps?: number;
-    weight?: string;
-    duration?: string;
-    distance?: string;
-  }>>(),
-  notes: text("notes"),
-  heartRate: text("heart_rate"),
-  calories: text("calories"),
+  sessions: jsonb("sessions").notNull().$type<Session[]>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
