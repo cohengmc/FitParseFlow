@@ -454,7 +454,7 @@ export async function processWorkoutImage(base64Image: string): Promise<any> {
       config: {
         systemInstruction: promptWithExamples,
         responseMimeType: "application/json",
-        responseSchema: WORKOUT_SCHEMA,
+        // Note: responseSchema removed - using system prompt to define structure instead
       },
       contents: contents,
     });
@@ -498,7 +498,7 @@ export async function processWorkoutText(text: string): Promise<any> {
       config: {
         systemInstruction: dynamicPrompt,
         responseMimeType: "application/json",
-        responseSchema: WORKOUT_SCHEMA,
+        // Note: responseSchema removed - using system prompt to define structure instead
       },
       contents: text,
     });

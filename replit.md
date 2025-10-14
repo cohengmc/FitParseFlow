@@ -6,6 +6,20 @@ FitTrack is an AI-powered fitness data tracking application that allows users to
 
 The primary goal is to reduce friction in workout logging by accepting natural, flexible input formats and converting them into structured data that users can review, edit, and save.
 
+## Recent Changes (October 14, 2025)
+
+### Object Storage Integration
+- **Integrated Replit App Storage** for persistent file storage of workout images and audio
+- **Updated schema** to support multi-modal inputs: `input_type`, `raw_text_input`, `image_url`, `audio_url`
+- **Added object storage service** (`server/objectStorage.ts`) with upload/download capabilities
+- **Added ACL framework** (`server/objectAcl.ts`) for future access control implementation
+- **Created ObjectUploader component** for frontend file upload functionality
+- **Updated API routes**:
+  - `POST /api/upload-url` - Get presigned upload URL and stable object path
+  - `GET /objects/*` - Download files from object storage
+- **Migrated reference examples** from `raw_ocr_input` to new multi-modal structure
+- **Fixed Gemini API schema issue** by removing invalid responseSchema parameter (now uses system prompt only)
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
@@ -51,8 +65,10 @@ Preferred communication style: Simple, everyday language.
 - GET `/api/workouts/:id` - Retrieve single workout
 - POST `/api/workouts` - Create workout manually
 - DELETE `/api/workouts/:id` - Delete workout
-- POST `/api/process/image` - Process workout from images
-- POST `/api/process/text` - Process workout from text
+- POST `/api/process-image` - Process workout from images
+- POST `/api/process-text` - Process workout from text
+- POST `/api/upload-url` - Get presigned upload URL for images/audio
+- GET `/objects/*` - Download files from object storage
 
 **Data Validation**: Zod schemas generated from Drizzle ORM models ensure type-safe validation at API boundaries.
 
@@ -73,6 +89,13 @@ Preferred communication style: Simple, everyday language.
 - `workouts` table: Workout records with JSONB for flexible exercise data structure
   - Stores exercises as JSON array allowing varied properties per exercise type
   - Supports strength training (sets, reps, weight), cardio (duration, distance), and mixed workouts
+- `reference_examples` table: AI training examples supporting multi-modal inputs
+  - `input_type`: Type of input ('text', 'image', 'audio')
+  - `raw_text_input`: Text-based workout descriptions
+  - `image_url`: Object storage path for workout images
+  - `audio_url`: Object storage path for workout audio recordings
+  - `structured_json_output`: Expected AI output for the given input
+  - Tags and metadata for semantic search and retrieval
 
 **Migration Strategy**: Drizzle Kit for schema migrations stored in `/migrations/`
 
@@ -128,6 +151,8 @@ Preferred communication style: Simple, everyday language.
 **Environment Configuration**:
 - `DATABASE_URL`: PostgreSQL connection string
 - `GEMINI_API_KEY`: Google AI API key
+- `PUBLIC_OBJECT_SEARCH_PATHS`: Comma-separated paths for public object storage
+- `PRIVATE_OBJECT_DIR`: Directory for private user uploads in object storage
 
 ## External Dependencies
 
@@ -159,6 +184,8 @@ Preferred communication style: Simple, everyday language.
 
 ### File Handling
 - **Multer**: Multipart form data handling for image uploads with memory storage strategy
+- **@google-cloud/storage**: Google Cloud Storage SDK for Replit App Storage integration
+- **Uppy**: File upload UI library with AWS S3 compatible uploads (@uppy/core, @uppy/aws-s3, @uppy/dashboard, @uppy/react)
 
 ### Date/Time
 - **date-fns**: Date manipulation and formatting utilities
