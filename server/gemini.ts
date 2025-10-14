@@ -1,7 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
+import { storage } from "./storage";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
+// Unified Workout System Schema
 const WORKOUT_SCHEMA = {
   type: "array",
   items: {
@@ -9,162 +11,270 @@ const WORKOUT_SCHEMA = {
     properties: {
       date: {
         type: "string",
-        description: "Date of the session in YYYY-MM-DD format",
+        description: "STRICT FORMAT: YYYY-MM-DD. Convert all date formats to ISO 8601. If no date, use 'XXXX-XX-XX'",
       },
-      is_reference_program: {
-        type: "boolean",
-        description: "True if this is a program/WOD template to be saved (no performance logging), false if it is an actual completed performance log",
+      title: { type: "string", description: "General title for the workout" },
+      category: { type: "array", items: { type: "string" }, description: "High-level focus areas" },
+      goal_type: { type: "string", description: "Primary metric (For Time, AMRAP, Max Weight, Distance)" },
+      primary_focus_tags: {
+        type: "array",
+        items: { type: "string" },
+        description: "High-signal tags for searching (e.g., 'Strength: Back Squat', 'Cardio: Running')",
       },
-      body_metrics: {
+      complexity_tag: {
+        type: "string",
+        enum: ["High", "Medium", "Low"],
+        description: "High: Multi-segment WODs, complex supersets. Medium: Simple programs, complex singles. Low: Simple cardio, single-exercise",
+      },
+      bodyweight_kg: {
         type: "object",
         properties: {
-          bodyweight: {
-            type: "object",
-            properties: {
-              value: { type: "number" },
-              unit: { type: "string" },
-            },
-          },
-          heart_rate: {
-            type: "object",
-            properties: {
-              value: { type: "number" },
-              unit: { type: "string" },
-            },
-          },
+          value: { type: "number" },
+          unit: { type: "string" },
         },
       },
-      workout_title: {
-        type: "string",
-        description: "The main title or designation, e.g., 'Pull (2)', 'WOD', 'Long & Windy'",
-      },
-      structure_type: {
-        type: "string",
-        description: "Categorization of the workout flow, e.g., 'Structured Sets', 'For Time Circuit', 'AMRAP', 'Distance Run'",
-      },
-      exercises: {
+      abbreviations_glossary: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            name: {
+            abbr: { type: "string" },
+            meaning: { type: "string" },
+          },
+        },
+      },
+      session_notes: { type: "string" },
+      ocr_source_clean: { type: "string", description: "Cleaned version of input text" },
+      activity_groups: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            group_name: { type: "string" },
+            group_type: {
               type: "string",
-              description: "The full, interpreted name, e.g., 'Handstand Push-Up'",
+              enum: ["Superset", "Sequential Segment", "Standalone", "Circuit"],
             },
-            abbreviation_used: {
-              type: "string",
-              description: "The original notation from the source, e.g., 'HSPU', 'KBS'",
-            },
-            category: {
-              type: "string",
-              description: "Broad exercise type, e.g., 'Calisthenics', 'Weightlifting', 'Cardio', 'Mobility'",
-            },
-            order_id: {
-              type: "string",
-              description: "Identifier for sequenced programs, e.g., 'A1', 'C2'",
-            },
-            set_details: {
+            target_rounds: { type: "number" },
+            rest_after_group: { type: "string" },
+            activities: {
               type: "array",
-              description: "Set-by-set breakdown for non-cardio activities",
               items: {
                 type: "object",
                 properties: {
-                  set_number: { type: "number" },
-                  reps: { type: "number" },
-                  weight: {
+                  name: { type: "string" },
+                  category: { type: "string" },
+                  movement_notes: { type: "string" },
+                  equipment_used: { type: "array", items: { type: "string" } },
+                  set_structure: {
                     type: "object",
                     properties: {
-                      value: { type: "number" },
-                      unit: { type: "string" },
+                      target_sets: {
+                        description: "Number if exact, String if range/descriptive",
+                      },
+                      target_reps: {
+                        description: "Number if exact, String if range/descriptive",
+                      },
+                      target_weight: {
+                        type: "object",
+                        properties: {
+                          value: { type: "number" },
+                          unit: { type: "string" },
+                        },
+                      },
+                      target_duration: { type: "string" },
+                      tempo_code: { type: "string" },
+                      rest_after_set: { type: "string" },
+                      set_data_log: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            set_type: {
+                              type: "string",
+                              enum: ["Warm-up", "Working Set", "Failure", "Deload"],
+                            },
+                            actual_reps: { type: "number" },
+                            actual_weight: {
+                              type: "object",
+                              properties: {
+                                value: { type: "number" },
+                                unit: { type: "string" },
+                              },
+                            },
+                            actual_duration: {
+                              type: "object",
+                              properties: {
+                                value: { type: "number" },
+                                unit: { type: "string" },
+                              },
+                            },
+                            notes: { type: "string" },
+                          },
+                        },
+                      },
                     },
                   },
-                  time_in_seconds: { type: "number" },
-                  notes: { type: "string" },
+                  performance_metrics: {
+                    type: "object",
+                    properties: {
+                      distance: {
+                        type: "object",
+                        properties: {
+                          value: { type: "number" },
+                          unit: { type: "string" },
+                        },
+                      },
+                      moving_time: {
+                        type: "object",
+                        properties: {
+                          value: { type: "number" },
+                          unit: { type: "string" },
+                          display_format: { type: "string" },
+                        },
+                      },
+                      avg_pace: {
+                        type: "object",
+                        properties: {
+                          value: { type: "string" },
+                          unit: { type: "string" },
+                        },
+                      },
+                      elevation_gain: {
+                        type: "object",
+                        properties: {
+                          value: { type: "number" },
+                          unit: { type: "string" },
+                        },
+                      },
+                      calories_burned: {
+                        type: "object",
+                        properties: {
+                          value: { type: "number" },
+                          unit: { type: "string" },
+                        },
+                      },
+                      avg_heart_rate: {
+                        type: "object",
+                        properties: {
+                          value: { type: "number" },
+                          unit: { type: "string" },
+                        },
+                      },
+                    },
+                  },
                 },
-              },
-            },
-            metrics: {
-              type: "array",
-              description: "Non-set-based performance data, used primarily for cardio/running or general session totals",
-              items: {
-                type: "object",
-                properties: {
-                  type: { type: "string" },
-                  value: { type: ["number", "string"] },
-                  unit: { type: "string" },
-                },
-                required: ["type", "value", "unit"],
-              },
-            },
-            total_performance_notes: {
-              type: "string",
-              description: "Summary notes, such as total calculated reps, WOD scores, or specific equipment/skill notes",
-            },
-            program_template_info: {
-              type: "object",
-              properties: {
-                tempo: { type: "string" },
-                rest: { type: "string" },
-                notes: { type: "string" },
+                required: ["name"],
               },
             },
           },
-          required: ["name"],
         },
       },
-      overall_session_notes: {
-        type: "string",
-        description: "General notes, non-exercise tasks, or overall mood/RPE",
-      },
     },
-    required: ["date", "exercises"],
+    required: ["date", "activity_groups"],
   },
 };
 
-const SYSTEM_PROMPT = `You are a fitness data extraction expert. Your task is to analyze fitness data and convert it into a standardized JSON structure.
+const BASE_SYSTEM_PROMPT = `You are an expert data extraction and structured data conversion engine specialized in fitness and workout log processing.
 
-**CRITICAL INSTRUCTIONS:**
+**Your Goal:** Convert the raw user input (text/OCR log) into a **single, valid JSON object or array of objects** that strictly conforms to the provided Unified Workout System Schema.
 
-1. **Data Routing Logic (Follow this hierarchy):**
-   - Set/Lifting Data (Sets, Reps, Weight): Route to the **set_details** array
-   - Cardio/Run Data (Distance, Pace, Time): Route to the **metrics** array
-   - WOD/Circuit Totals (Rounds, Total Reps): Route to **total_performance_notes** and use the structure_type field
-   - Template/Program Constraints: Route to **is_reference_program** (true) and **program_template_info**
+**Hard Constraint:** **You must adhere to the formatting and data typing rules listed below for high-fidelity database ingestion. DO NOT invent fields outside of the schema.**
 
-2. **Multiple Sessions:** If you detect multiple workout dates or distinct sessions, create separate session objects in the array.
+## Mandatory Pre-Processing and Top-Level Extraction
 
-3. **Rounds/Circuits:** When you see "5 rounds of 5 pushups and 5 squats":
-   - Create an exercise object for pushups with total_performance_notes: "5 Rounds of 5 Reps"
-   - Create an exercise object for squats with total_performance_notes: "5 Rounds of 5 Reps"
-   - Set structure_type: "For Time Circuit" or "AMRAP" as appropriate
+Before generating the activity_groups, you must analyze the input text and populate the following top-level fields:
 
-4. **Set-by-Set Details:** For strength training with specific weights/reps per set:
-   - Use set_details array with set_number, reps, weight object
-   - Example: Back Squat - bar - 1x10, 135 - 1x5, 225 - 1x3
-     → Create set_details: [{set_number: 1, reps: 10, weight: {value: 0, unit: "lb"}}, {set_number: 2, reps: 5, weight: {value: 135, unit: "lb"}}, ...]
+1. **date** - STRICT FORMAT: Convert all date formats to "YYYY-MM-DD" (ISO 8601). If no date is present, use "XXXX-XX-XX".
+   Example: "10/25/2014" → "2014-10-25"
 
-5. **Cardio Metrics:** For runs/cardio, use metrics array:
-   - Distance, Duration, Avg Pace, Elevation Gain, Calories, Avg Heart Rate
-   - Each as a separate metric object with type, value, unit
+2. **primary_focus_tags** - Infer 2-4 high-signal tags for searching (e.g., "Strength: Back Squat", "Cardio: Running", "Gymnastics: Holds").
+   Example: ["Conditioning: For Time", "Bodyweight: Gymnastics"]
 
-6. **Dates:** Always format dates as YYYY-MM-DD. If no date is mentioned, use today's date.
+3. **complexity_tag** - Categorize the complexity as:
+   - "High": Multi-segment WODs, complex Supersets, detailed logs
+   - "Medium": Simple programs, complex single exercises
+   - "Low": Simple cardio, single-exercise logs
 
-7. **Abbreviations:** Interpret common fitness abbreviations:
-   - HSPU = Handstand Push-Up, KBS = Kettlebell Swing, K2E = Knees to Elbows
-   - Store full name in "name" field, abbreviation in "abbreviation_used"
+4. **abbreviations_glossary** - Identify all key abbreviations used in the input (e.g., HSPU, WOD, KBS) and provide their full meaning.
+   Example: [{"abbr": "HSPU", "meaning": "Handstand Push-ups"}]
 
-8. **Categories:** Assign appropriate categories: Weightlifting, Calisthenics, Cardio, Mobility, Olympic Lifting, etc.
+5. **ocr_source_clean** - Output a cleaned and normalized version of the entire user input text.
 
-9. **Structure Types:** 
-   - "Structured Sets" for traditional strength training
-   - "For Time Circuit" for timed WODs
-   - "AMRAP" for as many rounds as possible
-   - "Distance Run" for cardio/running
-   - "EMOM" for every minute on the minute
-   - "Tabata" for interval training`;
+6. **session_notes** - Any general notes, program context, or body metrics that don't fit structured fields.
+
+## Core Schema Conversion Rules
+
+### A. The UnitValue Rule (Mandatory Units)
+- Any field representing a physical quantity (Weight, Distance, Time, Heart Rate, Elevation, Calories) MUST use the UnitValue object.
+- The unit field is MANDATORY.
+  Example: 332 lbs → {"value": 332, "unit": "lbs"}
+  Example: 1:53:30 time → {"value": 6810, "unit": "seconds", "display_format": "1:53:30"}
+
+### B. Set/Rep Ambiguity Rule (Number vs. String)
+- For SetStructure fields (target_sets, target_reps):
+  - Use a Number type ONLY if the value is a single, unambiguous integer (e.g., 5, 10, 103).
+  - Use a String type if the value is a range (e.g., "2-3") or contains descriptive text (e.g., "8 (per leg)").
+
+### C. Metrics Structure Rule
+- If the input is for Cardio/Time/Distance, use the PerformanceMetrics object in the Activity.
+- Use the specific fields defined in the schema: elevation_gain, calories_burned, and avg_heart_rate.
+
+### D. Detailed Set Log Rule
+- Only use the set_data_log array when the source specifies individual set performance.
+- For simple prescriptive workouts (WODs, target reps), only populate target_sets, target_reps, etc.
+- Enforce Enum typing for set_type (e.g., "Warm-up", "Working Set", "Failure", "Deload").
+
+## Output Format
+Generate only the resulting JSON. Do not include any narrative, explanation, or code fences other than the final JSON block.`;
+
+async function extractTags(text: string): Promise<string[]> {
+  const commonTags: string[] = [];
+  const lowerText = text.toLowerCase();
+  
+  // Workout types
+  if (lowerText.includes('wod') || lowerText.includes('workout of the day')) commonTags.push('WOD', 'crossfit');
+  if (lowerText.includes('squat')) commonTags.push('squat', 'strength');
+  if (lowerText.includes('run') || lowerText.includes('running') || lowerText.includes('distance')) commonTags.push('running', 'cardio');
+  if (lowerText.includes('treadmill')) commonTags.push('treadmill', 'cardio');
+  if (lowerText.includes('hspu') || lowerText.includes('handstand')) commonTags.push('HSPU', 'handstand', 'gymnastics');
+  if (lowerText.includes('pull') || lowerText.includes('push')) commonTags.push('bodyweight', 'calisthenics');
+  if (lowerText.includes('pike') || lowerText.includes('mobility') || lowerText.includes('flexibility')) commonTags.push('mobility', 'flexibility');
+  
+  // Structure indicators
+  if (lowerText.match(/\d+\s*(rnds?|rounds?)/)) commonTags.push('rounds', 'circuit');
+  if (lowerText.includes('for time')) commonTags.push('for time');
+  if (lowerText.includes('amrap')) commonTags.push('AMRAP');
+  if (lowerText.match(/\d+x\d+/)) commonTags.push('sets and reps', 'structured');
+  if (lowerText.includes('tempo')) commonTags.push('tempo', 'program');
+  
+  // Metrics
+  if (lowerText.includes('mi') || lowerText.includes('km') || lowerText.includes('miles')) commonTags.push('distance');
+  if (lowerText.includes('bpm') || lowerText.includes('heart rate')) commonTags.push('heart rate', 'metrics');
+  if (lowerText.includes('cal') || lowerText.includes('calories')) commonTags.push('calories', 'metrics');
+  
+  return Array.from(new Set(commonTags));
+}
+
+async function buildDynamicPrompt(inputText: string): Promise<string> {
+  const tags = await extractTags(inputText);
+  const examples = await storage.getReferenceExamplesByTags(tags, 3);
+  
+  let examplesSection = '';
+  if (examples.length > 0) {
+    examplesSection = '\n\n## Few-Shot Examples\n\nHere are similar examples to guide your output:\n\n';
+    examples.forEach((example, index) => {
+      examplesSection += `--- Example ${index + 1}: ---\nINPUT: ${example.raw_ocr_input}\n\nOUTPUT:\n${JSON.stringify(example.structured_json_output, null, 2)}\n\n`;
+    });
+  }
+  
+  return BASE_SYSTEM_PROMPT + examplesSection;
+}
 
 export async function processWorkoutImage(base64Image: string): Promise<any[]> {
   try {
+    const tempPrompt = BASE_SYSTEM_PROMPT;
+    
     const contents = [
       {
         inlineData: {
@@ -172,21 +282,19 @@ export async function processWorkoutImage(base64Image: string): Promise<any[]> {
           mimeType: "image/jpeg",
         },
       },
-      "Extract all workout data from this image and structure it according to the schema. Follow the data routing logic carefully.",
+      "Extract all workout data from this image and structure it according to the schema.",
     ];
 
     const response = await ai.models.generateContent({
       model: "gemini-2.0-flash-exp",
       config: {
-        systemInstruction: SYSTEM_PROMPT,
+        systemInstruction: tempPrompt,
         responseMimeType: "application/json",
         responseSchema: WORKOUT_SCHEMA,
       },
       contents: contents,
     });
 
-    console.log("Gemini response object:", JSON.stringify(response, null, 2));
-    
     let rawJson = response.text;
     if (!rawJson && response.candidates && response.candidates.length > 0) {
       const content = response.candidates[0].content;
@@ -194,8 +302,6 @@ export async function processWorkoutImage(base64Image: string): Promise<any[]> {
         rawJson = content.parts[0].text;
       }
     }
-    
-    console.log("Extracted JSON:", rawJson);
     
     if (rawJson) {
       const data = JSON.parse(rawJson);
@@ -211,18 +317,18 @@ export async function processWorkoutImage(base64Image: string): Promise<any[]> {
 
 export async function processWorkoutText(text: string): Promise<any[]> {
   try {
+    const dynamicPrompt = await buildDynamicPrompt(text);
+    
     const response = await ai.models.generateContent({
       model: "gemini-2.0-flash-exp",
       config: {
-        systemInstruction: SYSTEM_PROMPT,
+        systemInstruction: dynamicPrompt,
         responseMimeType: "application/json",
         responseSchema: WORKOUT_SCHEMA,
       },
       contents: text,
     });
 
-    console.log("Gemini response object:", JSON.stringify(response, null, 2));
-    
     let rawJson = response.text;
     if (!rawJson && response.candidates && response.candidates.length > 0) {
       const content = response.candidates[0].content;
@@ -230,8 +336,6 @@ export async function processWorkoutText(text: string): Promise<any[]> {
         rawJson = content.parts[0].text;
       }
     }
-    
-    console.log("Extracted JSON:", rawJson);
     
     if (rawJson) {
       const data = JSON.parse(rawJson);
