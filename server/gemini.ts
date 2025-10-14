@@ -183,7 +183,17 @@ async function buildDynamicPrompt(inputText: string): Promise<string> {
   if (examples.length > 0) {
     examplesSection = '\n\n## Few-Shot Examples\n\nHere are similar examples to guide your output:\n\n';
     examples.forEach((example, index) => {
-      examplesSection += `--- Example ${index + 1}: ---\nINPUT: ${example.raw_ocr_input}\n\nOUTPUT:\n${JSON.stringify(example.structured_json_output, null, 2)}\n\n`;
+      // Get the input based on the input type
+      let inputDisplay = '';
+      if (example.input_type === 'text') {
+        inputDisplay = example.raw_text_input || '';
+      } else if (example.input_type === 'image') {
+        inputDisplay = `[Image: ${example.image_url}]`;
+      } else if (example.input_type === 'audio') {
+        inputDisplay = `[Audio: ${example.audio_url}]`;
+      }
+      
+      examplesSection += `--- Example ${index + 1}: ---\nINPUT: ${inputDisplay}\n\nOUTPUT:\n${JSON.stringify(example.structured_json_output, null, 2)}\n\n`;
     });
   }
   
@@ -415,7 +425,17 @@ export async function processWorkoutImage(base64Image: string): Promise<any> {
       const diverseExamples = allExamples.slice(0, 3);
       promptWithExamples += '\n\n## Few-Shot Examples\n\nHere are examples to guide your output:\n\n';
       diverseExamples.forEach((example, index) => {
-        promptWithExamples += `--- Example ${index + 1}: ---\nINPUT: ${example.raw_ocr_input}\n\nOUTPUT:\n${JSON.stringify(example.structured_json_output, null, 2)}\n\n`;
+        // Get the input based on the input type
+        let inputDisplay = '';
+        if (example.input_type === 'text') {
+          inputDisplay = example.raw_text_input || '';
+        } else if (example.input_type === 'image') {
+          inputDisplay = `[Image: ${example.image_url}]`;
+        } else if (example.input_type === 'audio') {
+          inputDisplay = `[Audio: ${example.audio_url}]`;
+        }
+        
+        promptWithExamples += `--- Example ${index + 1}: ---\nINPUT: ${inputDisplay}\n\nOUTPUT:\n${JSON.stringify(example.structured_json_output, null, 2)}\n\n`;
       });
     }
     

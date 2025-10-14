@@ -243,7 +243,10 @@ export async function seedReferenceExamples() {
     const structuredOutput = structuredOutputs[i];
 
     await storage.createReferenceExample({
-      raw_ocr_input: example.raw_ocr_input,
+      input_type: 'text',  // Migrating from raw_ocr_input to text input type
+      raw_text_input: example.raw_ocr_input,
+      image_url: undefined,
+      audio_url: undefined,
       structured_json_output: structuredOutput,
       tags: example.tags,
       complexity_score: example.complexity_score,
