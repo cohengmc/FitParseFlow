@@ -5,174 +5,65 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
 // Unified Workout System Schema
 const WORKOUT_SCHEMA = {
-  type: "array",
-  items: {
-    type: "object",
-    properties: {
-      date: {
-        type: "string",
-        description: "STRICT FORMAT: YYYY-MM-DD. Convert all date formats to ISO 8601. If no date, use 'XXXX-XX-XX'",
-      },
-      title: { type: "string", description: "General title for the workout" },
-      category: { type: "array", items: { type: "string" }, description: "High-level focus areas" },
-      goal_type: { type: "string", description: "Primary metric (For Time, AMRAP, Max Weight, Distance)" },
-      primary_focus_tags: {
-        type: "array",
-        items: { type: "string" },
-        description: "High-signal tags for searching (e.g., 'Strength: Back Squat', 'Cardio: Running')",
-      },
-      complexity_tag: {
-        type: "string",
-        enum: ["High", "Medium", "Low"],
-        description: "High: Multi-segment WODs, complex supersets. Medium: Simple programs, complex singles. Low: Simple cardio, single-exercise",
-      },
-      bodyweight_kg: {
-        type: "object",
-        properties: {
-          value: { type: "number" },
-          unit: { type: "string" },
-        },
-      },
-      abbreviations_glossary: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            abbr: { type: "string" },
-            meaning: { type: "string" },
-          },
-        },
-      },
-      session_notes: { type: "string" },
-      ocr_source_clean: { type: "string", description: "Cleaned version of input text" },
-      activity_groups: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            group_name: { type: "string" },
-            group_type: {
-              type: "string",
-              enum: ["Superset", "Sequential Segment", "Standalone", "Circuit"],
-            },
-            target_rounds: { type: "number" },
-            rest_after_group: { type: "string" },
-            activities: {
-              type: "array",
-              items: {
-                type: "object",
-                properties: {
-                  name: { type: "string" },
-                  category: { type: "string" },
-                  movement_notes: { type: "string" },
-                  equipment_used: { type: "array", items: { type: "string" } },
-                  set_structure: {
-                    type: "object",
-                    properties: {
-                      target_sets: {
-                        description: "Number if exact, String if range/descriptive",
-                      },
-                      target_reps: {
-                        description: "Number if exact, String if range/descriptive",
-                      },
-                      target_weight: {
-                        type: "object",
-                        properties: {
-                          value: { type: "number" },
-                          unit: { type: "string" },
-                        },
-                      },
-                      target_duration: { type: "string" },
-                      tempo_code: { type: "string" },
-                      rest_after_set: { type: "string" },
-                      set_data_log: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: {
-                            set_type: {
-                              type: "string",
-                              enum: ["Warm-up", "Working Set", "Failure", "Deload"],
-                            },
-                            actual_reps: { type: "number" },
-                            actual_weight: {
-                              type: "object",
-                              properties: {
-                                value: { type: "number" },
-                                unit: { type: "string" },
-                              },
-                            },
-                            actual_duration: {
-                              type: "object",
-                              properties: {
-                                value: { type: "number" },
-                                unit: { type: "string" },
-                              },
-                            },
-                            notes: { type: "string" },
-                          },
-                        },
-                      },
-                    },
-                  },
-                  performance_metrics: {
-                    type: "object",
-                    properties: {
-                      distance: {
-                        type: "object",
-                        properties: {
-                          value: { type: "number" },
-                          unit: { type: "string" },
-                        },
-                      },
-                      moving_time: {
-                        type: "object",
-                        properties: {
-                          value: { type: "number" },
-                          unit: { type: "string" },
-                          display_format: { type: "string" },
-                        },
-                      },
-                      avg_pace: {
-                        type: "object",
-                        properties: {
-                          value: { type: "string" },
-                          unit: { type: "string" },
-                        },
-                      },
-                      elevation_gain: {
-                        type: "object",
-                        properties: {
-                          value: { type: "number" },
-                          unit: { type: "string" },
-                        },
-                      },
-                      calories_burned: {
-                        type: "object",
-                        properties: {
-                          value: { type: "number" },
-                          unit: { type: "string" },
-                        },
-                      },
-                      avg_heart_rate: {
-                        type: "object",
-                        properties: {
-                          value: { type: "number" },
-                          unit: { type: "string" },
-                        },
-                      },
-                    },
-                  },
-                },
-                required: ["name"],
+    {
+      // --- Session Metadata (Optimized for Querying and LLM Consistency) ---
+      "date": "YYYY-MM-DD", // E.g., "2019-06-19" (Strict Format)
+      "title": "String", // (Opt.)
+      "category": ["Array", "of", "Strings"], // (Opt.)
+      "goal_type": "String", // (Opt.)
+      "primary_focus_tags": ["Array", "of", "High-Signal Tags"], // NEW: For query relevance
+      "complexity_tag": "String", // NEW: E.g., "High", "Medium", "Low"
+      "bodyweight_kg": { "value": 100.0, "unit": "kg" }, // Promoted/Structured Field
+      "abbreviations_glossary": [
+        { "abbr": "HSPU", "meaning": "Handstand Push-ups" } // NEW: Structured Glossary
+      ],
+      "session_notes": "String",
+      "ocr_source_clean": "String", // NEW: Cleaned input text
+
+      // --- Core Workout Structure ---
+      "activity_groups": [
+        {
+          "group_name": "String",
+          "group_type": "String (Enum: Superset, Sequential Segment, Standalone, Circuit)",
+          "target_rounds": 5, // Number (Opt.)
+          "rest_after_group": "String",
+          "activities": [
+            {
+              "name": "String",
+              "category": "String",
+              "movement_notes": "String",
+              "equipment_used": ["Array of Strings"],
+
+              "set_structure": { // For Set/Rep/Weight activities
+                "target_sets": 5, // Number (if exact) OR String (if range/text: "2-3")
+                "target_reps": 15, // Number (if exact) OR String (if range/text: "8 (per leg)")
+                "target_weight": { "value": 332, "unit": "lbs" },
+                "tempo_code": "String",
+                "rest_after_set": "String",
+                "set_data_log": [
+                  {
+                    "set_type": "String (Enum: Warm-up, Working Set, Failure, etc.)",
+                    "actual_reps": 3,
+                    "actual_weight": { "value": 332, "unit": "lbs" },
+                    "notes": "String"
+                  }
+                ]
               },
-            },
-          },
-        },
-      },
-    },
-    required: ["date", "activity_groups"],
-  },
+
+              "performance_metrics": { // For Cardio/Time-based activities
+                "distance": { "value": 14.0, "unit": "mi" }, // Mandatory 'unit'
+                "moving_time": { "value": 6810, "unit": "seconds", "display_format": "1:53:30" },
+                "avg_pace": { "value": "8:06", "unit": "/mi" },
+                "elevation_gain": { "value": 225, "unit": "ft" }, // Specific field
+                "calories_burned": { "value": 1300, "unit": "cal" }, // Specific field
+                "avg_heart_rate": { "value": 159, "unit": "bpm" } // Specific field
+                // Note: The generic 'other_metrics' array has been removed.
+              }
+            }
+          ]
+        }
+      ]
+    }
 };
 
 const BASE_SYSTEM_PROMPT = `
