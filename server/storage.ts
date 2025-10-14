@@ -76,6 +76,10 @@ export class MemStorage implements IStorage {
   async getReferenceExamplesByTags(tags: string[], limit: number = 3): Promise<ReferenceExample[]> {
     const examples = Array.from(this.referenceExamples.values());
     
+    if (tags.length === 0 || examples.length === 0) {
+      return [];
+    }
+    
     const scoredExamples = examples.map(example => {
       const matchCount = example.tags.filter(tag => 
         tags.some(searchTag => 
@@ -87,14 +91,21 @@ export class MemStorage implements IStorage {
       return { example, score: matchCount };
     });
     
-    scoredExamples.sort((a, b) => {
+    const MIN_SCORE_THRESHOLD = 1;
+    const relevantExamples = scoredExamples.filter(item => item.score >= MIN_SCORE_THRESHOLD);
+    
+    if (relevantExamples.length === 0) {
+      return [];
+    }
+    
+    relevantExamples.sort((a, b) => {
       if (b.score !== a.score) {
         return b.score - a.score;
       }
       return b.example.complexity_score - a.example.complexity_score;
     });
     
-    return scoredExamples.slice(0, limit).map(item => item.example);
+    return relevantExamples.slice(0, limit).map(item => item.example);
   }
 
   async createReferenceExample(insertExample: InsertReferenceExample): Promise<ReferenceExample> {

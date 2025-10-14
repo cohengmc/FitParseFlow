@@ -232,26 +232,56 @@ async function extractTags(text: string): Promise<string[]> {
   const commonTags: string[] = [];
   const lowerText = text.toLowerCase();
   
-  // Workout types
+  // CrossFit / WOD
   if (lowerText.includes('wod') || lowerText.includes('workout of the day')) commonTags.push('WOD', 'crossfit');
-  if (lowerText.includes('squat')) commonTags.push('squat', 'strength');
-  if (lowerText.includes('run') || lowerText.includes('running') || lowerText.includes('distance')) commonTags.push('running', 'cardio');
+  if (lowerText.includes('amrap')) commonTags.push('AMRAP', 'crossfit');
+  if (lowerText.includes('for time')) commonTags.push('for time', 'crossfit');
+  if (lowerText.includes('emom')) commonTags.push('EMOM', 'crossfit');
+  
+  // Strength Training - Barbell
+  if (lowerText.includes('squat')) commonTags.push('squat', 'strength', 'barbell');
+  if (lowerText.includes('bench') || lowerText.includes('press')) commonTags.push('press', 'strength', 'barbell');
+  if (lowerText.includes('deadlift')) commonTags.push('deadlift', 'strength', 'barbell');
+  if (lowerText.includes('snatch')) commonTags.push('snatch', 'olympic', 'barbell');
+  if (lowerText.includes('clean')) commonTags.push('clean', 'olympic', 'barbell');
+  if (lowerText.includes('jerk')) commonTags.push('jerk', 'olympic', 'barbell');
+  
+  // Cardio Modalities
+  if (lowerText.includes('run') || lowerText.includes('running') || lowerText.includes('jog')) commonTags.push('running', 'cardio');
   if (lowerText.includes('treadmill')) commonTags.push('treadmill', 'cardio');
+  if (lowerText.includes('row') || lowerText.includes('rowing') || lowerText.includes('erg')) commonTags.push('rowing', 'cardio');
+  if (lowerText.includes('bike') || lowerText.includes('cycling') || lowerText.includes('assault bike')) commonTags.push('cycling', 'cardio');
+  if (lowerText.includes('swim') || lowerText.includes('swimming')) commonTags.push('swimming', 'cardio');
+  if (lowerText.includes('ski erg') || lowerText.includes('skierg')) commonTags.push('ski erg', 'cardio');
+  
+  // Bodyweight / Gymnastics
+  if (lowerText.includes('pull') && lowerText.includes('up')) commonTags.push('pull-up', 'bodyweight', 'gymnastics');
+  if (lowerText.includes('push') && lowerText.includes('up')) commonTags.push('push-up', 'bodyweight', 'gymnastics');
   if (lowerText.includes('hspu') || lowerText.includes('handstand')) commonTags.push('HSPU', 'handstand', 'gymnastics');
-  if (lowerText.includes('pull') || lowerText.includes('push')) commonTags.push('bodyweight', 'calisthenics');
+  if (lowerText.includes('muscle up')) commonTags.push('muscle-up', 'gymnastics');
+  if (lowerText.includes('dip')) commonTags.push('dip', 'bodyweight', 'gymnastics');
+  if (lowerText.includes('burpee')) commonTags.push('burpee', 'bodyweight');
+  
+  // Kettlebell / Dumbbell
+  if (lowerText.includes('kettlebell') || lowerText.includes('kb')) commonTags.push('kettlebell', 'strength');
+  if (lowerText.includes('dumbbell') || lowerText.includes('db')) commonTags.push('dumbbell', 'strength');
+  
+  // Mobility / Flexibility
   if (lowerText.includes('pike') || lowerText.includes('mobility') || lowerText.includes('flexibility')) commonTags.push('mobility', 'flexibility');
+  if (lowerText.includes('stretch') || lowerText.includes('yoga')) commonTags.push('flexibility', 'recovery');
   
   // Structure indicators
   if (lowerText.match(/\d+\s*(rnds?|rounds?)/)) commonTags.push('rounds', 'circuit');
-  if (lowerText.includes('for time')) commonTags.push('for time');
-  if (lowerText.includes('amrap')) commonTags.push('AMRAP');
   if (lowerText.match(/\d+x\d+/)) commonTags.push('sets and reps', 'structured');
   if (lowerText.includes('tempo')) commonTags.push('tempo', 'program');
+  if (lowerText.includes('interval')) commonTags.push('intervals', 'conditioning');
+  if (lowerText.includes('superset')) commonTags.push('superset', 'structured');
   
   // Metrics
-  if (lowerText.includes('mi') || lowerText.includes('km') || lowerText.includes('miles')) commonTags.push('distance');
+  if (lowerText.includes('mi') || lowerText.includes('km') || lowerText.includes('miles') || lowerText.includes('distance')) commonTags.push('distance', 'metrics');
   if (lowerText.includes('bpm') || lowerText.includes('heart rate')) commonTags.push('heart rate', 'metrics');
   if (lowerText.includes('cal') || lowerText.includes('calories')) commonTags.push('calories', 'metrics');
+  if (lowerText.includes('pace')) commonTags.push('pace', 'metrics');
   
   return Array.from(new Set(commonTags));
 }
@@ -273,7 +303,16 @@ async function buildDynamicPrompt(inputText: string): Promise<string> {
 
 export async function processWorkoutImage(base64Image: string): Promise<any[]> {
   try {
-    const tempPrompt = BASE_SYSTEM_PROMPT;
+    const allExamples = await storage.getReferenceExamples();
+    
+    let promptWithExamples = BASE_SYSTEM_PROMPT;
+    if (allExamples.length > 0) {
+      const diverseExamples = allExamples.slice(0, 3);
+      promptWithExamples += '\n\n## Few-Shot Examples\n\nHere are examples to guide your output:\n\n';
+      diverseExamples.forEach((example, index) => {
+        promptWithExamples += `--- Example ${index + 1}: ---\nINPUT: ${example.raw_ocr_input}\n\nOUTPUT:\n${JSON.stringify(example.structured_json_output, null, 2)}\n\n`;
+      });
+    }
     
     const contents = [
       {
@@ -288,7 +327,7 @@ export async function processWorkoutImage(base64Image: string): Promise<any[]> {
     const response = await ai.models.generateContent({
       model: "gemini-2.0-flash-exp",
       config: {
-        systemInstruction: tempPrompt,
+        systemInstruction: promptWithExamples,
         responseMimeType: "application/json",
         responseSchema: WORKOUT_SCHEMA,
       },
