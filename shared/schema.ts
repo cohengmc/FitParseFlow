@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, jsonb, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -98,3 +98,21 @@ export const insertWorkoutSchema = createInsertSchema(workouts).omit({
 
 export type InsertWorkout = z.infer<typeof insertWorkoutSchema>;
 export type Workout = typeof workouts.$inferSelect;
+
+export const referenceExamples = pgTable("reference_examples", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  raw_ocr_input: text("raw_ocr_input").notNull(),
+  structured_json_output: jsonb("structured_json_output").notNull(),
+  tags: text("tags").array().notNull(),
+  complexity_score: integer("complexity_score").notNull(),
+  workout_type: text("workout_type").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertReferenceExampleSchema = createInsertSchema(referenceExamples).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertReferenceExample = z.infer<typeof insertReferenceExampleSchema>;
+export type ReferenceExample = typeof referenceExamples.$inferSelect;

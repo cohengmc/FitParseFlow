@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Workout, type InsertWorkout } from "@shared/schema";
+import { type User, type InsertUser, type Workout, type InsertWorkout, type ReferenceExample, type InsertReferenceExample } from "@shared/schema";
 import { randomUUID } from "crypto";
 
 export interface IStorage {
@@ -10,15 +10,21 @@ export interface IStorage {
   getWorkout(id: string): Promise<Workout | undefined>;
   createWorkout(workout: InsertWorkout): Promise<Workout>;
   deleteWorkout(id: string): Promise<void>;
+  
+  getReferenceExamples(): Promise<ReferenceExample[]>;
+  getReferenceExamplesByTags(tags: string[], limit?: number): Promise<ReferenceExample[]>;
+  createReferenceExample(example: InsertReferenceExample): Promise<ReferenceExample>;
 }
 
 export class MemStorage implements IStorage {
   private users: Map<string, User>;
   private workouts: Map<string, Workout>;
+  private referenceExamples: Map<string, ReferenceExample>;
 
   constructor() {
     this.users = new Map();
     this.workouts = new Map();
+    this.referenceExamples = new Map();
   }
 
   async getUser(id: string): Promise<User | undefined> {
@@ -61,6 +67,45 @@ export class MemStorage implements IStorage {
 
   async deleteWorkout(id: string): Promise<void> {
     this.workouts.delete(id);
+  }
+
+  async getReferenceExamples(): Promise<ReferenceExample[]> {
+    return Array.from(this.referenceExamples.values());
+  }
+
+  async getReferenceExamplesByTags(tags: string[], limit: number = 3): Promise<ReferenceExample[]> {
+    const examples = Array.from(this.referenceExamples.values());
+    
+    const scoredExamples = examples.map(example => {
+      const matchCount = example.tags.filter(tag => 
+        tags.some(searchTag => 
+          tag.toLowerCase().includes(searchTag.toLowerCase()) ||
+          searchTag.toLowerCase().includes(tag.toLowerCase())
+        )
+      ).length;
+      
+      return { example, score: matchCount };
+    });
+    
+    scoredExamples.sort((a, b) => {
+      if (b.score !== a.score) {
+        return b.score - a.score;
+      }
+      return b.example.complexity_score - a.example.complexity_score;
+    });
+    
+    return scoredExamples.slice(0, limit).map(item => item.example);
+  }
+
+  async createReferenceExample(insertExample: InsertReferenceExample): Promise<ReferenceExample> {
+    const id = randomUUID();
+    const example: ReferenceExample = { 
+      ...insertExample, 
+      id,
+      createdAt: new Date()
+    } as ReferenceExample;
+    this.referenceExamples.set(id, example);
+    return example;
   }
 }
 

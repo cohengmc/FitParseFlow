@@ -1,0 +1,181 @@
+This document outlines the **Unified Workout System Schema**, a technical specification designed primarily as the **`structured_json_output`** for a **Few-Shot Learning LLM pipeline** tasked with converting raw OCR or text input (workout logs, programming) into a structured, queryable JSON format.
+
+The design prioritizes **LLM interpretability, consistency, and efficient querying** over pure human-facing documentation, ensuring high fidelity during the structured extraction process.
+
+---
+
+## 1. System Design and LLM Optimization Principles
+
+### 1.1 Core System Design Principles (Modularity and Flexibility)
+
+1. **Top-Level Flexibility:** The root element can be a single $\text{WorkoutSession}$ object or an array of $\text{WorkoutSession}$ objects (to handle multi-day logs).
+2. **Activity Grouping:** Workouts are organized into $\text{ActivityGroups}$ (e.g., Segments, Supersets, Circuits, or simply one group per day). This handles complex structure from WODs and structured programs.
+3. **Dual Metrics:** An $\text{Activity}$ can define its work using one of two primary methods:
+    - **$\text{SetStructure}$:** For typical set/rep/weight schemes, including tempo and rest (prescriptive).
+    - **$\text{PerformanceMetrics}$:** For time/distance-based activities like running, rowing, or accumulated holds (descriptive).
+4. **Prescriptive vs. Descriptive:** The $\text{SetStructure}$ supports simple *target* values (prescriptive, like in a WOD) or a detailed $\text{SetDataLog}$ (descriptive, like a weightlifting log).
+
+### 1.2 LLM Pipeline Optimizations (Fidelity and Querying)
+
+To optimize for the Few-Shot LLM pipeline, the schema enforces strict rules:
+
+| Optimization Category | Key Change | Rationale for LLM/Pipeline |
+| --- | --- | --- |
+| **Consistency & Strict Typing** | Enforce a strict format for `date` (YYYY-MM-DD). Formalize all unit-based values using the $\text{UnitValue}$ object (Mandatory `unit` field). | Eliminates LLM ambiguity/hallucination in key fields. Crucial for database indexing and consistency checks. |
+| **Handling Ambiguity** | `target_sets/reps` must be a `Number` *only* if exact (e.g., 5, 10). If the source text is a range ("2-3") or descriptive ("8 (per leg)"), the type is explicitly `String`. | Reduces guesswork for the LLM when converting qualitative text to quantitative data. |
+| **Standardizing Structure** | Replace the generic free-form `metadata` and `other_metrics` arrays with new, specific, and structured fields (e.g., `bodyweight_kg`, `elevation_gain`). | LLMs struggle with free-form "catch-all" objects. Explicitly defining fields improves extraction consistency and reduces output errors. |
+| **Enhancing Querying** | Introduction of `primary_focus_tags` (Array of Strings) and `complexity_tag` (String). | Provides high-signal filters for vector search/semantic retrieval, complementing the raw OCR embedding. |
+
+---
+
+## 2. Core Unified System Schema Definition
+
+### 2.1 $\text{WorkoutSession}$ (Top-Level Container)
+
+| Field | Type | Constraint/Rationale (LLM) | Example Value |
+| --- | --- | --- | --- |
+| **date** | **String** | **STRICT FORMAT:** LLM must convert all inputs (e.g., "10/1", "Oct 15") to "YYYY-MM-DD" (ISO 8601). | `"2025-10-14"` |
+| **title** | String (Opt.) | A general title for the workout. | `"WOD"` |
+| **category** | Array of Strings (Opt.) | High-level focus areas (e.g., ["Strength", "Conditioning"]). | `["Strength", "Endurance"]` |
+| **goal\_type** | String (Opt.) | Primary metric (e.g., "For Time", "AMRAP", "Max Weight"). | `"AMRAP"` |
+| **primary\_focus\_tags** | Array of Strings | **NEW:** High-signal tags for mixed search/curation (e.g., "Bodyweight: Gymnastics"). | `["Strength: Back Squat"]` |
+| **complexity\_tag** | String | **NEW:** Categorical tag indicating JSON complexity (e.g., "High", "Medium", "Low"). | `"Medium"` |
+| **bodyweight\_kg** | $\text{UnitValue}$ (Opt.) | **Promoted Field:** Promoted from the removed free-form metadata object. | `{"value": 85.2, "unit": "kg"}` |
+| **abbreviations\_glossary** | Array of $\text{Abbreviation}$ (Opt.) | **NEW Object:** Structured glossary for LLM to handle abbreviations consistently. | `[{"abbr": "HSPU", "meaning": "Handstand Push-ups"}]` |
+| **session\_notes** | String (Opt.) | General notes about the session. | `"Tired legs. Good pace."` |
+| **ocr\_source\_clean** | String | **NEW:** LLM-outputted clean version of the raw OCR text (aids in human review). | `"Cleaned version of input."` |
+| **activity\_groups** | Array of $\text{ActivityGroup}$ | The collection of structured workout segments or exercises. | `[...]` |
+
+### 2.2 $\text{ActivityGroup}$
+
+| Field | Type | Constraint/Rationale (LLM) | Example Value |
+| --- | --- | --- | --- |
+| **group\_name** | String (Opt.) | Identifier for the group (e.g., "Segment 1"). | `"Warm-up Block"` |
+| **group\_type** | **String (Enum)** | **LLM Constraint:** Explicitly define Enums (e.g., ["Superset", "Sequential Segment", "Standalone", "Circuit"]). | `"Superset"` |
+| **target\_rounds** | Number (Opt.) | The number of times this group/segment is performed. | `5` |
+| **rest\_after\_group** | String (Opt.) | Prescribed rest (e.g., "60s+", "2 minutes"). | `"90s rest"` |
+| **activities** | Array of $\text{Activity}$ | The exercises/movements within this group. | `[...]` |
+
+### 2.3 $\text{Activity}$ (Exercise/Movement)
+
+| Field | Type | Constraint/Rationale (LLM) | Example Value |
+| --- | --- | --- | --- |
+| **name** | String | The name of the exercise/activity. | `"Back Squat"` |
+| **category** | String (Opt.) | More granular category (e.g., "Compound Lift"). | `"Lower Body"` |
+| **movement\_notes** | String (Opt.) | Specific instructions or reflections. | `"3x depth"` |
+| **equipment\_used** | Array of Strings (Opt.) | Equipment for this movement. | `["Barbell", "Rack"]` |
+| **set\_structure** | Object (Opt.) | Details for set/rep/weight activities. | `(...)` |
+| **performance\_metrics** | Object (Opt.) | Logged results for time/distance activities. | `(...)` |
+
+### 2.4 $\text{SetStructure}$ (Prescriptive/Descriptive Set Data)
+
+| Field | Type | Constraint/Rationale (LLM) | Example Value |
+| --- | --- | --- | --- |
+| **target\_sets** | **Number OR String** (Opt.) | **LLM Rule:** Number if exact (e.g., 5); String if range/text (e.g., "2-3"). | `5` **OR** `"2-3"` |
+| **target\_reps** | **Number OR String** (Opt.) | **LLM Rule:** Number if exact (e.g., 10); String if range/text (e.g., "8 (per leg)"). | `15` **OR** `"8 (per leg)"` |
+| **target\_weight** | $\text{UnitValue}$ (Opt.) | Prescribed weight. | `{"value": 332, "unit": "lbs"}` |
+| **target\_duration** | String (Opt.) | Prescribed time (e.g., "3 minutes Accumulated"). | `"60s hold"` |
+| **tempo\_code** | String (Opt.) | The standard A/B/C/D tempo notation (e.g., "2/3/1/0"). | `"2/3/1/0"` |
+| **rest\_after\_set** | String (Opt.) | Prescribed rest between sets. | `"90s+"` |
+| **set\_data\_log** | Array of $\text{SetDataLog}$ (Opt.) | **Detailed Log** of individual set performance. | `[...]` |
+
+### 2.5 $\text{SetDataLog}$ (Individual Set Record)
+
+| Field | Type | Constraint/Rationale (LLM) | Example Value |
+| --- | --- | --- | --- |
+| **set\_type** | **String (Enum)** | **LLM Constraint:** Define Enums (e.g., ["Warm-up", "Working Set", "Failure", "Deload"]). | `"Warm-up"` |
+| **actual\_reps** | Number | Reps achieved in this specific set. | `3` |
+| **actual\_weight** | $\text{UnitValue}$ (Opt.) | Weight used in this specific set. | `{"value": 225, "unit": "lbs"}` |
+| **notes** | String (Opt.) | Set-specific notes. | `"Barbell Only"` |
+
+### 2.6 $\text{PerformanceMetrics}$ (Cardio/Time-Based Log)
+
+This object **replaces** the generic `other_metrics` array with specific, defined fields to improve LLM extraction consistency.
+
+| Field | Type | Constraint/Rationale (LLM) | Example Value |
+| --- | --- | --- | --- |
+| **distance** | $\text{UnitValue}$ (Opt.) | Total distance. | `{"value": 14.0, "unit": "mi"}` |
+| **moving\_time** | $\text{UnitValue}$ (Opt.) | Total time spent moving. | `{"value": 6810, "unit": "seconds", "display_format": "1:53:30"}` |
+| **avg\_pace** | $\text{UnitValue}$ (Opt.) | Average pace. | `{"value": "8:06", "unit": "/mi"}` |
+| **elevation\_gain** | $\text{UnitValue}$ (Opt.) | **Promoted Field:** Specific field for common metric. | `{"value": 225, "unit": "ft"}` |
+| **calories\_burned** | $\text{UnitValue}$ (Opt.) | **Promoted Field:** Specific field for common metric. | `{"value": 1300, "unit": "cal"}` |
+| **avg\_heart\_rate** | $\text{UnitValue}$ (Opt.) | **Promoted Field:** Specific field for common metric. | `{"value": 159, "unit": "bpm"}` |
+
+### 2.7 $\text{UnitValue}$ (Helper Object)
+
+**Mandatory `unit` field** for consistency and database integrity.
+
+| Field | Type | Constraint/Rationale (LLM) | Example Value |
+| --- | --- | --- | --- |
+| **value** | Any (Number/String) | The numeric or string value. | `14.0` |
+| **unit** | **String** | **MANDATORY:** The unit of measurement (e.g., "mi", "seconds", "lbs"). | `"mi"` |
+| **display\_format** | String (Opt.) | How the value is typically displayed (e.g., "1:53:30" for seconds). | `"1:53:30"` |
+
+---
+
+## 3. Revised Unified JSON Schema Structure
+
+```json
+[
+  // Array of WorkoutSession for multi-day logs (like Daily Log / Weightlifting Log)
+  {
+    // --- Session Metadata (Optimized for Querying and LLM Consistency) ---
+    "date": "YYYY-MM-DD", // E.g., "2019-06-19" (Strict Format)
+    "title": "String", // (Opt.)
+    "category": ["Array", "of", "Strings"], // (Opt.)
+    "goal_type": "String", // (Opt.)
+    "primary_focus_tags": ["Array", "of", "High-Signal Tags"], // NEW: For query relevance
+    "complexity_tag": "String", // NEW: E.g., "High", "Medium", "Low"
+    "bodyweight_kg": { "value": 100.0, "unit": "kg" }, // Promoted/Structured Field
+    "abbreviations_glossary": [
+      { "abbr": "HSPU", "meaning": "Handstand Push-ups" } // NEW: Structured Glossary
+    ],
+    "session_notes": "String",
+    "ocr_source_clean": "String", // NEW: Cleaned input text
+
+    // --- Core Workout Structure ---
+    "activity_groups": [
+      {
+        "group_name": "String",
+        "group_type": "String (Enum: Superset, Sequential Segment, Standalone, Circuit)",
+        "target_rounds": 5, // Number (Opt.)
+        "rest_after_group": "String",
+        "activities": [
+          {
+            "name": "String",
+            "category": "String",
+            "movement_notes": "String",
+            "equipment_used": ["Array of Strings"],
+
+            "set_structure": { // For Set/Rep/Weight activities
+              "target_sets": 5, // Number (if exact) OR String (if range/text: "2-3")
+              "target_reps": 15, // Number (if exact) OR String (if range/text: "8 (per leg)")
+              "target_weight": { "value": 332, "unit": "lbs" },
+              "tempo_code": "String",
+              "rest_after_set": "String",
+              "set_data_log": [
+                {
+                  "set_type": "String (Enum: Warm-up, Working Set, Failure, etc.)",
+                  "actual_reps": 3,
+                  "actual_weight": { "value": 332, "unit": "lbs" },
+                  "notes": "String"
+                }
+              ]
+            },
+
+            "performance_metrics": { // For Cardio/Time-based activities
+              "distance": { "value": 14.0, "unit": "mi" }, // Mandatory 'unit'
+              "moving_time": { "value": 6810, "unit": "seconds", "display_format": "1:53:30" },
+              "avg_pace": { "value": "8:06", "unit": "/mi" },
+              "elevation_gain": { "value": 225, "unit": "ft" }, // Specific field
+              "calories_burned": { "value": 1300, "unit": "cal" }, // Specific field
+              "avg_heart_rate": { "value": 159, "unit": "bpm" } // Specific field
+              // Note: The generic 'other_metrics' array has been removed.
+            }
+          }
+        ]
+      }
+    ]
+  }
+]```
+```

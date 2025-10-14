@@ -1,0 +1,38 @@
+[
+  {
+    "raw_ocr_input": "WOD 6.19.19 5 RNDS: 5 pull ups, 10 push ups, 15 squats. 4 RNDS: 8 HSPU, 15 KBS. 3 RNDS: 15 Box Jumps, 15 K to Elbows. 2 RNDS: 20 Thrusters, 30 Sit-ups. 1 RND: 50 Burpees.",
+    "tags": ["WOD", "crossfit", "for time", "circuit", "HSPU", "KBS", "high complexity", "multiple rounds", "descending sets"],
+    "complexity_score": 5,
+    "workout_type": "wod"
+  },
+  {
+    "raw_ocr_input": "10.25.2014 bw: 219 Back Squat - bar - 1x10, 135 - 1x5, 225 - 1x3, 275 - 1x2, 315 - 1x1, 332 - 10x3 (9 sets tallied)",
+    "tags": ["strength", "back squat", "progressive sets", "warm up", "weightlifting", "detailed log", "bodyweight"],
+    "complexity_score": 4,
+    "workout_type": "strength"
+  },
+  {
+    "raw_ocr_input": "Long & Windy. Distance 14.0 mi Moving Time 1:53:30 Avg Pace 8:06 /mi Elevation Gain 295 ft Calories 1,300 cal Avg Heart Rate 159 bpm",
+    "tags": ["cardio", "running", "distance", "metrics", "heart rate", "pace", "simple"],
+    "complexity_score": 2,
+    "workout_type": "cardio"
+  },
+  {
+    "raw_ocr_input": "PIKE & HEAD TO TOE PHASE THREE. A: KNEE EXTENSION CALF STRETCH | SINGLE LEG, 2-3 sets, 8 reps (per leg), 3s Hold, 60s+ rest. B: PIKE BLOCK CRUSH STANDING, 2-3 sets, 8 reps, 3s LIFT, 3s REST, 90s+ rest. C: PIKE GOOD MORNING LEG ELEVATED, 2-3 sets, 8 reps, 2/3/1/0 tempo. PIKE ACTIVE LIFTS SEATED | SINGLE LEG, 5 reps (per leg), 1/1/1/5 tempo. Rest 60s+ after group.",
+    "tags": ["mobility", "flexibility", "program", "tempo", "superset", "pike", "range reps", "high complexity"],
+    "complexity_score": 5,
+    "workout_type": "mobility"
+  },
+  {
+    "raw_ocr_input": "10/7 HS Hold 3 sets: 77s, 60s, 43s. MU 10x3. 10/8 HSPU. HS Hold 4 sets for 3 min total: 62s, 60s, 47s, 11s.",
+    "tags": ["gymnastics", "handstand", "holds", "muscle up", "multiple days", "timed sets", "accumulation"],
+    "complexity_score": 3,
+    "workout_type": "gymnastics"
+  },
+  {
+    "raw_ocr_input": "Treadmill 10/14/2025 0.63 miles 18:16 time 859 calories Final Speed 0.0 Final Incline 0.0",
+    "tags": ["cardio", "treadmill", "simple", "metrics", "calories", "distance"],
+    "complexity_score": 1,
+    "workout_type": "cardio"
+  }
+]

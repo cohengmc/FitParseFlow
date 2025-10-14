@@ -1,0 +1,57 @@
+Here is a technical plan for implementing a robust Few-Shot Example feature into the project pipeline.
+
+---
+
+## Implementing Few-Shot Examples (Reference Library)
+
+The goal is to create a dynamic system where the most relevant, high-quality examples of the **Input Text** $\rightarrow$ **JSON Output** conversion are automatically selected and inserted into the prompt given to the LLM.
+
+### 1. Create a Reference Example Database
+
+You need a dedicated storage for your best examples.
+
+| Field Name | Description | Example Content |
+| :--- | :--- | :--- |
+| **`raw_ocr_input`** | The raw, messy text as it came out of Stage 1 (OCR). **This is the LLM's "input."** | `WOD 6.19.19 5 RNDS: 5 pull ups, 10 push ups, 15 squats. 4 RNDS: 8 HSPU, 15 KBS.` |
+| **`structured_json_output`** | The perfectly formatted, validated JSON that your schema defines. **This is the LLM's "output."** | The corresponding JSON for the WOD, structured as an array of Session Objects. |
+| **`tags`** | Keywords for querying/relevance matching. | `crossfit`, `WOD`, `rounds`, `HSPU`, `KBS`, `pull-up` |
+| **`complexity_score`** | A numerical score to weigh example quality/difficulty. | `5` (complex), `1` (simple) |
+
+### 2. Implement an Example Selection Strategy (Querying the Database)
+
+When a new image is input, you need to select the most relevant 2–5 examples from your database to include in the prompt. This prevents you from sending the entire library every time.
+
+**A. New Input Processing:**
+
+1.  **OCR/Text Extraction (Stage 1):** Get the raw text for the new log entry.
+    *   *New Input Text:* `10/12 HSPU + HS 3min Acc 78, 62, 40 3x5 feet Elevated pike PU`
+2.  **Tag Extraction:** Use a simple LLM call or regex to extract keywords/exercises from the *New Input Text*.
+    *   *Extracted Tags:* `HSPU`, `HS`, `3min Acc`, `pike PU`, `calisthenics`, `time`
+
+**B. Similarity Search:**
+
+1.  **Query the Database:** Search the `tags` field in your Reference Example Database for matches to the extracted tags.
+2.  **Scoring & Selection:**
+    *   Prioritize examples with the highest tag match count.
+    *   Select a mix: include a few high-complexity examples (`complexity_score` > 3) and at least one low-complexity example (`complexity_score` = 1) to ensure the LLM doesn't over-complicate simple inputs.
+    *   *Goal:* Select 3-5 of the most contextually relevant `raw_ocr_input` $\leftrightarrow$ `structured_json_output` pairs.
+
+### 3. Construct the Few-Shot Prompt
+
+The final prompt sent to the LLM for Stage 2 will have a clear, three-part structure.
+
+| Prompt Section | Purpose | Content |
+| :--- | :--- | :--- |
+| **Preamble/System Instructions**| The overarching rules (from the previous answer). | Role, Schema Compliance, Calculation Rules, Abbreviation Key, Final JSON Schema. |
+| **Few-Shot Examples (The Feature)** | The selected high-quality examples. | **Inserted Loop:** `--- Example 1: --- [raw_ocr_input] \n [structured_json_output] \n --- Example 2: --- ...` |
+| **Final Request** | The specific instruction for the new data. | `Given the following NEW INPUT TEXT, generate the final, valid JSON array of Session Objects. \n NEW INPUT TEXT: [New Input Text from Step 2.A]` |
+
+### 4. Implementation Technology
+
+| Layer | Recommended Tool/Method | Why? |
+| :--- | :--- | :--- |
+| **Reference Database**| **PostgreSQL (JSONB)** or **MongoDB** | Excellent for storing large text and JSON objects, and efficient querying on the `tags` array. |
+| **Example Selection (Search)**| **Vector Database (e.g., Pinecone, Weaviate)** or **PostgreSQL with `pg_vector`** | **Optimal approach:** Instead of tag matching, embed the `raw_ocr_input` text into a vector. When a new input comes, embed it and search for the closest vectors (most semantically similar examples). |
+| **LLM Inference** | **OpenAI API (GPT-4)** or **Anthropic API (Claude 3)** | These proprietary models perform best in few-shot tasks, as they are highly capable of following complex in-context learning patterns. |
+
+By implementing this system, you move from a general "best guess" model to a context-aware model that learns directly from the high-quality data you have curated, leading to much more accurate and consistent JSON outputs.
