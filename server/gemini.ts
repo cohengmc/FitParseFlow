@@ -482,7 +482,7 @@ export async function processWorkoutImage(base64Image: string): Promise<any> {
     }
     
     const dataArray = Array.isArray(data) ? data : [data];
-    const sessions = transformToOldSchema(dataArray);
+    const { sessions } = transformToOldSchema(dataArray); // Destructure to get sessions array
     
     // Return both raw AI response and transformed sessions
     return {
@@ -532,7 +532,7 @@ export async function processWorkoutText(text: string): Promise<any> {
     }
     
     const dataArray = Array.isArray(data) ? data : [data];
-    const sessions = transformToOldSchema(dataArray);
+    const { sessions } = transformToOldSchema(dataArray); // Destructure to get sessions array
     
     // Return both raw AI response and transformed sessions
     return {
