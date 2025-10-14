@@ -1,7 +1,13 @@
 import { GoogleGenAI } from "@google/genai";
 import { storage } from "./storage";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
+function getAI() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY environment variable is not set");
+  }
+  return new GoogleGenAI({ apiKey });
+}
 
 // Unified Workout System Schema
 const WORKOUT_SCHEMA = {
@@ -449,6 +455,7 @@ export async function processWorkoutImage(base64Image: string): Promise<any> {
       "Extract all workout data from this image and structure it according to the schema.",
     ];
 
+    const ai = getAI();
     const response = await ai.models.generateContent({
       model: "gemini-2.0-flash-exp",
       config: {
@@ -499,6 +506,7 @@ export async function processWorkoutText(text: string): Promise<any> {
   try {
     const dynamicPrompt = await buildDynamicPrompt(text);
     
+    const ai = getAI();
     const response = await ai.models.generateContent({
       model: "gemini-2.0-flash-exp",
       config: {

@@ -66,25 +66,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "No image provided" });
       }
 
-      // Upload image to object storage first
-      const { uploadUrl, objectPath } = await objectStorageService.getObjectEntityUploadURL('image');
-      
-      // Upload the file
-      await fetch(uploadUrl, {
-        method: 'PUT',
-        body: req.file.buffer,
-        headers: {
-          'Content-Type': req.file.mimetype,
-        },
-      });
+      // For local development, skip object storage if env vars not set
+      let inputImageUrl = null;
+      try {
+        const { uploadUrl, objectPath } = await objectStorageService.getObjectEntityUploadURL('image');
+        
+        // Upload the file
+        await fetch(uploadUrl, {
+          method: 'PUT',
+          body: new Uint8Array(req.file.buffer),
+          headers: {
+            'Content-Type': req.file.mimetype,
+          },
+        });
+        
+        inputImageUrl = objectPath;
+      } catch (storageError: any) {
+        console.warn("Object storage not available, skipping file upload:", storageError.message);
+        // Continue without object storage for local development
+      }
 
       const base64Image = req.file.buffer.toString("base64");
       const result = await processWorkoutImage(base64Image);
       
-      // Return sessions, rawAiResponse, and the stored image path
+      // Return sessions, rawAiResponse, and the stored image path (if available)
       res.json({
         ...result,
-        inputImageUrl: objectPath,
+        inputImageUrl: inputImageUrl,
       });
     } catch (error: any) {
       console.error("Error processing image:", error);

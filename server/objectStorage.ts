@@ -12,8 +12,11 @@ import {
 
 const REPLIT_SIDECAR_ENDPOINT = "http://127.0.0.1:1106";
 
+// Check if we're running in a local development environment
+const isLocalDev = !process.env.REPLIT_DB_URL && !process.env.REPL_ID;
+
 // The object storage client is used to interact with the object storage service.
-export const objectStorageClient = new Storage({
+export const objectStorageClient = isLocalDev ? null : new Storage({
   credentials: {
     audience: "replit",
     subject_token_type: "access_token",
@@ -77,6 +80,11 @@ export class ObjectStorageService {
 
   // Search for a public object from the search paths.
   async searchPublicObject(filePath: string): Promise<File | null> {
+    if (!objectStorageClient) {
+      console.log("Object storage not available, skipping file search");
+      return null;
+    }
+
     for (const searchPath of this.getPublicObjectSearchPaths()) {
       const fullPath = `${searchPath}/${filePath}`;
 
@@ -133,6 +141,14 @@ export class ObjectStorageService {
 
   // Gets the upload URL for an object entity (for user uploads)
   async getObjectEntityUploadURL(fileType: 'image' | 'audio' = 'image'): Promise<{ uploadUrl: string; objectPath: string }> {
+    if (!objectStorageClient) {
+      console.log("Object storage not available, skipping file upload");
+      // Return a mock URL for local development
+      const objectId = randomUUID();
+      const objectPath = `/objects/uploads/${fileType}/${objectId}`;
+      return { uploadUrl: "mock://upload-url", objectPath };
+    }
+
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
       throw new Error(
