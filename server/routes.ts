@@ -4,6 +4,8 @@ import { storage } from "./storage";
 import multer from "multer";
 import { processWorkoutImage, processWorkoutText } from "./gemini";
 import { insertWorkoutSchema } from "@shared/schema";
+import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { ObjectPermission } from "./objectAcl";
 
 const upload = multer({ 
   storage: multer.memoryStorage(),
@@ -11,6 +13,7 @@ const upload = multer({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  const objectStorageService = new ObjectStorageService();
   
   // Get all workouts
   app.get("/api/workouts", async (req, res) => {
@@ -88,6 +91,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error processing text:", error);
       res.status(500).json({ error: error.message || "Failed to process text" });
+    }
+  });
+
+  // Get upload URL for file
+  app.post("/api/upload-url", async (req, res) => {
+    try {
+      const { fileType } = req.body;
+      
+      if (!fileType || !['image', 'audio'].includes(fileType)) {
+        return res.status(400).json({ error: "Invalid file type. Must be 'image' or 'audio'" });
+      }
+
+      const { uploadUrl, objectPath } = await objectStorageService.getObjectEntityUploadURL(fileType as 'image' | 'audio');
+      
+      res.json({ 
+        method: 'PUT',
+        url: uploadUrl,
+        objectPath // Return the stable object path to persist in DB
+      });
+    } catch (error: any) {
+      console.error("Error getting upload URL:", error);
+      res.status(500).json({ error: error.message || "Failed to get upload URL" });
+    }
+  });
+
+  // Download file from object storage
+  app.get("/objects/*", async (req, res) => {
+    try {
+      const objectPath = req.path; // e.g., /objects/uploads/image/abc123
+      const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
+      
+      // Allow downloads without ACL metadata (for new uploads)
+      // In a production app with auth, check userId permissions here
+      await objectStorageService.downloadObject(objectFile, res);
+    } catch (error: any) {
+      if (error instanceof ObjectNotFoundError) {
+        return res.status(404).json({ error: "Object not found" });
+      }
+      console.error("Error downloading object:", error);
+      res.status(500).json({ error: "Failed to download file" });
     }
   });
 

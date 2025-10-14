@@ -132,7 +132,7 @@ export class ObjectStorageService {
   }
 
   // Gets the upload URL for an object entity (for user uploads)
-  async getObjectEntityUploadURL(fileType: 'image' | 'audio' = 'image'): Promise<string> {
+  async getObjectEntityUploadURL(fileType: 'image' | 'audio' = 'image'): Promise<{ uploadUrl: string; objectPath: string }> {
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
       throw new Error(
@@ -147,12 +147,16 @@ export class ObjectStorageService {
     const { bucketName, objectName } = parseObjectPath(fullPath);
 
     // Sign URL for PUT method with TTL
-    return signObjectURL({
+    const uploadUrl = await signObjectURL({
       bucketName,
       objectName,
       method: "PUT",
       ttlSec: 900,
     });
+
+    // Return both the signed URL and the stable object path
+    const objectPath = `/objects/uploads/${fileType}/${objectId}`;
+    return { uploadUrl, objectPath };
   }
 
   // Gets the object entity file from the object path.
