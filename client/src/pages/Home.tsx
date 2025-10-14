@@ -18,11 +18,20 @@ import {
 } from "@/components/ui/dialog";
 import type { Session } from "@shared/schema";
 
+interface WorkoutMetadata {
+  sessions: Session[];
+  rawAiResponse: any;
+  inputType: 'image' | 'audio' | 'text';
+  inputImageUrl?: string;
+  inputAudioUrl?: string;
+  inputText?: string;
+}
+
 export default function Home() {
   const [isLogDialogOpen, setIsLogDialogOpen] = useState(false);
   const [selectedWorkout, setSelectedWorkout] = useState<WorkoutData | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [structuredSessions, setStructuredSessions] = useState<Session[] | null>(null);
+  const [workoutMetadata, setWorkoutMetadata] = useState<WorkoutMetadata | null>(null);
   const { toast } = useToast();
 
   const { data: workouts = [] } = useQuery<WorkoutData[]>({
@@ -30,16 +39,23 @@ export default function Home() {
   });
 
   const createWorkoutMutation = useMutation({
-    mutationFn: async (sessions: Session[]) => {
+    mutationFn: async (metadata: WorkoutMetadata) => {
       return fetch('/api/workouts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessions }),
+        body: JSON.stringify({
+          sessions: metadata.sessions,
+          input_type: metadata.inputType,
+          input_image_url: metadata.inputImageUrl,
+          input_audio_url: metadata.inputAudioUrl,
+          input_text: metadata.inputText,
+          raw_ai_response: metadata.rawAiResponse,
+        }),
       }).then(res => res.json());
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/workouts'] });
-      setStructuredSessions(null);
+      setWorkoutMetadata(null);
       setIsLogDialogOpen(false);
       toast({
         title: "Success!",
@@ -74,7 +90,12 @@ export default function Home() {
 
       const data = await response.json();
       const sessions: Session[] = data.sessions || [];
-      setStructuredSessions(sessions);
+      setWorkoutMetadata({
+        sessions,
+        rawAiResponse: data.rawAiResponse,
+        inputType: 'image',
+        inputImageUrl: data.inputImageUrl,
+      });
       
       toast({
         title: "Image Processed!",
@@ -109,7 +130,12 @@ export default function Home() {
 
       const data = await response.json();
       const sessions: Session[] = data.sessions || [];
-      setStructuredSessions(sessions);
+      setWorkoutMetadata({
+        sessions,
+        rawAiResponse: data.rawAiResponse,
+        inputType: 'audio',
+        inputText: text, // Store the transcribed text
+      });
       
       toast({
         title: "Voice Processed!",
@@ -144,7 +170,12 @@ export default function Home() {
 
       const data = await response.json();
       const sessions: Session[] = data.sessions || [];
-      setStructuredSessions(sessions);
+      setWorkoutMetadata({
+        sessions,
+        rawAiResponse: data.rawAiResponse,
+        inputType: 'text',
+        inputText: text,
+      });
       
       toast({
         title: "Text Processed!",
@@ -163,13 +194,13 @@ export default function Home() {
   };
 
   const handleSaveWorkout = () => {
-    if (structuredSessions) {
-      createWorkoutMutation.mutate(structuredSessions);
+    if (workoutMetadata) {
+      createWorkoutMutation.mutate(workoutMetadata);
     }
   };
 
   const handleLogWorkout = () => {
-    setStructuredSessions(null);
+    setWorkoutMetadata(null);
     setIsLogDialogOpen(true);
   };
 
@@ -227,15 +258,17 @@ export default function Home() {
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {structuredSessions ? 'Review Workout Data' : 'Log New Workout'}
+              {workoutMetadata ? 'Review Workout Data' : 'Log New Workout'}
             </DialogTitle>
           </DialogHeader>
           
-          {structuredSessions ? (
+          {workoutMetadata ? (
             <StructuredDataView
               workout={{
                 id: 'preview',
-                sessions: structuredSessions,
+                sessions: workoutMetadata.sessions,
+                raw_ai_response: workoutMetadata.rawAiResponse,
+                input_type: workoutMetadata.inputType,
                 createdAt: new Date(),
               }}
               onSave={handleSaveWorkout}

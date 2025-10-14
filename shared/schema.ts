@@ -88,6 +88,13 @@ export type FitnessLog = z.infer<typeof fitnessLogSchema>;
 export const workouts = pgTable("workouts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   sessions: jsonb("sessions").notNull().$type<Session[]>(),
+  // Input tracking
+  input_type: text("input_type"), // 'image', 'audio', or 'text'
+  input_image_url: text("input_image_url"), // Object storage path for images
+  input_audio_url: text("input_audio_url"), // Object storage path for audio
+  input_text: text("input_text"), // Raw text input
+  // Raw AI response in WORKOUT_SCHEMA format
+  raw_ai_response: jsonb("raw_ai_response"), // Original response from Gemini
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

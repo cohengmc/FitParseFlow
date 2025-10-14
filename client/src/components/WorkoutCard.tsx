@@ -7,6 +7,13 @@ export interface WorkoutData {
   id: string;
   sessions: Session[];
   createdAt: Date;
+  // Input metadata
+  input_type?: 'image' | 'audio' | 'text';
+  input_image_url?: string;
+  input_audio_url?: string;
+  input_text?: string;
+  // Raw AI response in WORKOUT_SCHEMA format
+  raw_ai_response?: any;
 }
 
 interface WorkoutCardProps {

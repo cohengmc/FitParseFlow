@@ -482,7 +482,13 @@ export async function processWorkoutImage(base64Image: string): Promise<any> {
     }
     
     const dataArray = Array.isArray(data) ? data : [data];
-    return transformToOldSchema(dataArray);
+    const sessions = transformToOldSchema(dataArray);
+    
+    // Return both raw AI response and transformed sessions
+    return {
+      sessions,
+      rawAiResponse: dataArray, // Original WORKOUT_SCHEMA format
+    };
   } catch (error: any) {
     console.error("Gemini error:", error);
     throw new Error(`Failed to process workout image: ${error.message || error}`);
@@ -526,7 +532,13 @@ export async function processWorkoutText(text: string): Promise<any> {
     }
     
     const dataArray = Array.isArray(data) ? data : [data];
-    return transformToOldSchema(dataArray);
+    const sessions = transformToOldSchema(dataArray);
+    
+    // Return both raw AI response and transformed sessions
+    return {
+      sessions,
+      rawAiResponse: dataArray, // Original WORKOUT_SCHEMA format
+    };
   } catch (error: any) {
     console.error("Gemini error:", error);
     throw new Error(`Failed to process workout text: ${error.message || error}`);

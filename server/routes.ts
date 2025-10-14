@@ -66,10 +66,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "No image provided" });
       }
 
-      const base64Image = req.file.buffer.toString("base64");
-      const structuredData = await processWorkoutImage(base64Image);
+      // Upload image to object storage first
+      const { uploadUrl, objectPath } = await objectStorageService.getObjectEntityUploadURL('image');
       
-      res.json(structuredData);
+      // Upload the file
+      await fetch(uploadUrl, {
+        method: 'PUT',
+        body: req.file.buffer,
+        headers: {
+          'Content-Type': req.file.mimetype,
+        },
+      });
+
+      const base64Image = req.file.buffer.toString("base64");
+      const result = await processWorkoutImage(base64Image);
+      
+      // Return sessions, rawAiResponse, and the stored image path
+      res.json({
+        ...result,
+        inputImageUrl: objectPath,
+      });
     } catch (error: any) {
       console.error("Error processing image:", error);
       res.status(500).json({ error: error.message || "Failed to process image" });
@@ -85,9 +101,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "No text provided" });
       }
 
-      const structuredData = await processWorkoutText(text);
+      const result = await processWorkoutText(text);
       
-      res.json(structuredData);
+      // Return sessions for frontend to display, rawAiResponse for storage later
+      res.json(result);
     } catch (error: any) {
       console.error("Error processing text:", error);
       res.status(500).json({ error: error.message || "Failed to process text" });

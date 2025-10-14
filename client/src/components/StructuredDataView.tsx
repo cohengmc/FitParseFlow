@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ChevronDown, ChevronUp, Save } from "lucide-react";
+import { ChevronDown, ChevronUp, Save, Camera, Mic, Type } from "lucide-react";
 import type { WorkoutData } from "./WorkoutCard";
 import type { Exercise } from "@shared/schema";
 
@@ -94,8 +94,43 @@ function ExerciseView({ exercise }: { exercise: Exercise }) {
 export function StructuredDataView({ workout, onSave }: StructuredDataViewProps) {
   const [showJson, setShowJson] = useState(false);
 
+  const getInputIcon = () => {
+    switch (workout.input_type) {
+      case 'image':
+        return <Camera className="h-4 w-4" />;
+      case 'audio':
+        return <Mic className="h-4 w-4" />;
+      case 'text':
+        return <Type className="h-4 w-4" />;
+      default:
+        return null;
+    }
+  };
+
+  const getInputLabel = () => {
+    switch (workout.input_type) {
+      case 'image':
+        return 'Photo Input';
+      case 'audio':
+        return 'Voice Input';
+      case 'text':
+        return 'Text Input';
+      default:
+        return null;
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {workout.input_type && (
+        <div className="flex items-center gap-2">
+          <Badge variant="secondary" className="gap-1">
+            {getInputIcon()}
+            {getInputLabel()}
+          </Badge>
+        </div>
+      )}
+      
       {workout.sessions.map((session, sessionIdx) => (
         <Card key={sessionIdx} className="p-6 space-y-6">
           <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -172,7 +207,7 @@ export function StructuredDataView({ workout, onSave }: StructuredDataViewProps)
         
         {showJson && (
           <pre className="mt-4 p-4 rounded-md bg-muted text-xs font-mono overflow-x-auto">
-            {JSON.stringify(workout, null, 2)}
+            {JSON.stringify(workout.raw_ai_response || workout, null, 2)}
           </pre>
         )}
       </div>
