@@ -8,17 +8,21 @@ The primary goal is to reduce friction in workout logging by accepting natural, 
 
 ## Recent Changes (October 14, 2025)
 
-### Object Storage Integration
-- **Integrated Replit App Storage** for persistent file storage of workout images and audio
-- **Updated schema** to support multi-modal inputs: `input_type`, `raw_text_input`, `image_url`, `audio_url`
-- **Added object storage service** (`server/objectStorage.ts`) with upload/download capabilities
-- **Added ACL framework** (`server/objectAcl.ts`) for future access control implementation
-- **Created ObjectUploader component** for frontend file upload functionality
-- **Updated API routes**:
-  - `POST /api/upload-url` - Get presigned upload URL and stable object path
-  - `GET /objects/*` - Download files from object storage
-- **Migrated reference examples** from `raw_ocr_input` to new multi-modal structure
-- **Fixed Gemini API schema issue** by removing invalid responseSchema parameter (now uses system prompt only)
+### Input Source Tracking & Storage (October 14, 2025)
+- **Added input metadata tracking** to workouts table:
+  - `input_type`: Tracks whether workout was logged via image, audio, or text
+  - `input_image_url`, `input_audio_url`, `input_text`: Stores original input source
+  - `raw_ai_response`: Preserves original WORKOUT_SCHEMA format from Gemini
+- **Implemented object storage integration**:
+  - Images uploaded to Replit App Storage during processing via `POST /api/process-image`
+  - Object paths stored in database for future reference
+  - Audio recording storage noted as future enhancement (requires MediaRecorder API)
+- **Enhanced UI to display input source**:
+  - Input type badge with icons (Camera/Mic/Type) shows how workout was logged
+  - "View JSON" now displays raw WORKOUT_SCHEMA format instead of transformed data
+- **Reference examples** remain text-based for AI training purposes
+  - Schema supports multi-modal inputs but examples use `input_type: 'text'`
+  - `raw_text_input` field contains workout descriptions from original `raw_ocr_input`
 
 ## User Preferences
 
