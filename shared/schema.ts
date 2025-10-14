@@ -99,12 +99,24 @@ export const insertWorkoutSchema = createInsertSchema(workouts).omit({
 export type InsertWorkout = z.infer<typeof insertWorkoutSchema>;
 export type Workout = typeof workouts.$inferSelect;
 
+// Reference: blueprint:javascript_object_storage
 export const referenceExamples = pgTable("reference_examples", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  raw_ocr_input: text("raw_ocr_input").notNull(),
+  // Input type: 'text', 'image', or 'audio'
+  input_type: text("input_type").notNull(),
+  // For text inputs
+  raw_text_input: text("raw_text_input"),
+  // For image inputs - stored in object storage
+  image_url: text("image_url"),
+  // For audio inputs - stored in object storage
+  audio_url: text("audio_url"),
+  // The structured output from AI processing
   structured_json_output: jsonb("structured_json_output").notNull(),
+  // Tags for matching similar examples
   tags: text("tags").array().notNull(),
+  // Complexity score for sorting
   complexity_score: integer("complexity_score").notNull(),
+  // Workout type category
   workout_type: text("workout_type").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
