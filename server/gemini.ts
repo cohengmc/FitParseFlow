@@ -315,71 +315,167 @@ function cleanJsonString(jsonStr: string): string {
   return jsonStr.trim();
 }
 
+function normalizeDuration(duration: any): number | string | undefined {
+  if (!duration) return undefined;
+  
+  if (typeof duration === 'object' && duration.value !== undefined) {
+    const value = duration.value;
+    const unit = duration.unit?.toLowerCase() || '';
+    
+    if (typeof value === 'number') {
+      if (unit.includes('minute') || unit === 'min' || unit === 'm') {
+        return value * 60;
+      }
+      if (unit.includes('hour') || unit === 'hr' || unit === 'h') {
+        return value * 3600;
+      }
+      if (unit.includes('second') || unit === 'sec' || unit === 's') {
+        return value;
+      }
+      return value;
+    }
+    return value;
+  }
+  
+  if (typeof duration === 'number') return duration;
+  
+  const durationStr = String(duration);
+  const secondsMatch = durationStr.match(/(\d+)\s*s(?:ec(?:ond)?s?)?/i);
+  if (secondsMatch) return parseInt(secondsMatch[1]);
+  
+  const minutesMatch = durationStr.match(/(\d+)\s*m(?:in(?:ute)?s?)?/i);
+  if (minutesMatch) return parseInt(minutesMatch[1]) * 60;
+  
+  const hoursMatch = durationStr.match(/(\d+)\s*h(?:(?:ou)?rs?)?/i);
+  if (hoursMatch) return parseInt(hoursMatch[1]) * 3600;
+  
+  return durationStr;
+}
+
 function transformToOldSchema(newSchemaData: any[]): any {
   const sessions = newSchemaData.map(session => {
     const exercises: any[] = [];
     
     if (session.activity_groups && Array.isArray(session.activity_groups)) {
-      session.activity_groups.forEach((group: any) => {
+      session.activity_groups.forEach((group: any, groupIdx: number) => {
         if (group.activities && Array.isArray(group.activities)) {
-          group.activities.forEach((activity: any) => {
+          group.activities.forEach((activity: any, activityIdx: number) => {
             const exercise: any = {
               name: activity.name || 'Unknown Exercise',
               category: activity.category || group.group_type,
               abbreviation_used: activity.name,
+              order_id: `${groupIdx + 1}.${activityIdx + 1}`,
               set_details: [],
               metrics: []
             };
+            
+            if (group.group_name || group.group_type || group.target_rounds || group.rest_after_group) {
+              exercise.group_context = {};
+              if (group.group_name) exercise.group_context.group_name = group.group_name;
+              if (group.group_type) exercise.group_context.group_type = group.group_type;
+              if (group.target_rounds) exercise.group_context.target_rounds = group.target_rounds;
+              if (group.rest_after_group) exercise.group_context.rest_after_group = group.rest_after_group;
+            }
+            
+            if (activity.equipment_used && activity.equipment_used.length > 0) {
+              exercise.equipment = activity.equipment_used;
+            }
             
             if (activity.set_structure) {
               const struct = activity.set_structure;
               
               if (struct.set_data_log && Array.isArray(struct.set_data_log)) {
-                exercise.set_details = struct.set_data_log.map((set: any, idx: number) => ({
-                  set_number: idx + 1,
-                  reps: set.actual_reps,
-                  weight: set.actual_weight,
-                  time_in_seconds: set.actual_duration?.value,
-                  notes: set.notes
-                }));
+                exercise.set_details = struct.set_data_log.map((set: any, idx: number) => {
+                  const setDetail: any = {
+                    set_number: idx + 1,
+                    reps: set.actual_reps,
+                    weight: set.actual_weight,
+                    notes: set.notes
+                  };
+                  
+                  if (set.actual_duration) {
+                    setDetail.time_in_seconds = normalizeDuration(set.actual_duration);
+                  }
+                  
+                  if (set.set_type) {
+                    setDetail.set_type = set.set_type;
+                  }
+                  
+                  return setDetail;
+                });
               } else if (struct.target_sets || struct.target_reps) {
-                const numSets = typeof struct.target_sets === 'number' ? struct.target_sets : 1;
-                for (let i = 0; i < numSets; i++) {
-                  exercise.set_details.push({
-                    set_number: i + 1,
-                    reps: struct.target_reps,
-                    weight: struct.target_weight,
-                    time_in_seconds: struct.target_duration
-                  });
+                const numSets = typeof struct.target_sets === 'number' ? struct.target_sets : 
+                               (struct.target_sets ? 1 : 0);
+                
+                if (numSets > 0) {
+                  for (let i = 0; i < numSets; i++) {
+                    const setDetail: any = {
+                      set_number: i + 1,
+                      reps: struct.target_reps,
+                      weight: struct.target_weight
+                    };
+                    
+                    if (struct.target_duration) {
+                      setDetail.time_in_seconds = normalizeDuration(struct.target_duration);
+                    }
+                    
+                    exercise.set_details.push(setDetail);
+                  }
                 }
               }
               
-              if (struct.tempo_code) {
-                exercise.program_template_info = exercise.program_template_info || {};
-                exercise.program_template_info.tempo = struct.tempo_code;
-              }
-              if (struct.rest_after_set) {
-                exercise.program_template_info = exercise.program_template_info || {};
-                exercise.program_template_info.rest = struct.rest_after_set;
+              if (struct.tempo_code || struct.rest_after_set) {
+                exercise.program_template_info = {};
+                if (struct.tempo_code) exercise.program_template_info.tempo = struct.tempo_code;
+                if (struct.rest_after_set) exercise.program_template_info.rest = struct.rest_after_set;
               }
             }
             
             if (activity.performance_metrics) {
               const perf = activity.performance_metrics;
+              
               if (perf.distance) {
-                exercise.metrics.push({ type: 'distance', value: perf.distance.value, unit: perf.distance.unit });
+                exercise.metrics.push({ 
+                  type: 'distance', 
+                  value: perf.distance.value, 
+                  unit: perf.distance.unit 
+                });
               }
               if (perf.moving_time) {
-                exercise.metrics.push({ type: 'time', value: perf.moving_time.value, unit: perf.moving_time.unit });
+                exercise.metrics.push({ 
+                  type: 'time', 
+                  value: perf.moving_time.value, 
+                  unit: perf.moving_time.unit,
+                  display_format: perf.moving_time.display_format
+                });
               }
               if (perf.avg_pace) {
-                exercise.metrics.push({ type: 'pace', value: perf.avg_pace.value, unit: perf.avg_pace.unit });
+                exercise.metrics.push({ 
+                  type: 'pace', 
+                  value: perf.avg_pace.value, 
+                  unit: perf.avg_pace.unit 
+                });
+              }
+              if (perf.elevation_gain) {
+                exercise.metrics.push({ 
+                  type: 'elevation_gain', 
+                  value: perf.elevation_gain.value, 
+                  unit: perf.elevation_gain.unit 
+                });
               }
               if (perf.calories_burned) {
-                exercise.metrics.push({ type: 'calories', value: perf.calories_burned.value, unit: perf.calories_burned.unit });
+                exercise.metrics.push({ 
+                  type: 'calories', 
+                  value: perf.calories_burned.value, 
+                  unit: perf.calories_burned.unit 
+                });
               }
               if (perf.avg_heart_rate) {
-                exercise.metrics.push({ type: 'heart_rate', value: perf.avg_heart_rate.value, unit: perf.avg_heart_rate.unit });
+                exercise.metrics.push({ 
+                  type: 'heart_rate', 
+                  value: perf.avg_heart_rate.value, 
+                  unit: perf.avg_heart_rate.unit 
+                });
               }
             }
             
@@ -405,6 +501,14 @@ function transformToOldSchema(newSchemaData: any[]): any {
       transformedSession.body_metrics = {
         bodyweight: session.bodyweight_kg
       };
+    }
+    
+    if (session.primary_focus_tags) {
+      transformedSession.tags = session.primary_focus_tags;
+    }
+    
+    if (session.abbreviations_glossary) {
+      transformedSession.abbreviations = session.abbreviations_glossary;
     }
     
     return transformedSession;
