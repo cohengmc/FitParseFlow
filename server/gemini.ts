@@ -301,7 +301,119 @@ async function buildDynamicPrompt(inputText: string): Promise<string> {
   return BASE_SYSTEM_PROMPT + examplesSection;
 }
 
-export async function processWorkoutImage(base64Image: string): Promise<any[]> {
+function cleanJsonString(jsonStr: string): string {
+  jsonStr = jsonStr.trim();
+  if (jsonStr.startsWith('```json')) {
+    jsonStr = jsonStr.replace(/^```json\s*/, '').replace(/```\s*$/, '');
+  } else if (jsonStr.startsWith('```')) {
+    jsonStr = jsonStr.replace(/^```\s*/, '').replace(/```\s*$/, '');
+  }
+  
+  jsonStr = jsonStr.replace(/,(\s*[}\]])/g, '$1');
+  jsonStr = jsonStr.replace(/([{,]\s*)(\w+):/g, '$1"$2":');
+  
+  return jsonStr.trim();
+}
+
+function transformToOldSchema(newSchemaData: any[]): any {
+  const sessions = newSchemaData.map(session => {
+    const exercises: any[] = [];
+    
+    if (session.activity_groups && Array.isArray(session.activity_groups)) {
+      session.activity_groups.forEach((group: any) => {
+        if (group.activities && Array.isArray(group.activities)) {
+          group.activities.forEach((activity: any) => {
+            const exercise: any = {
+              name: activity.name || 'Unknown Exercise',
+              category: activity.category || group.group_type,
+              abbreviation_used: activity.name,
+              set_details: [],
+              metrics: []
+            };
+            
+            if (activity.set_structure) {
+              const struct = activity.set_structure;
+              
+              if (struct.set_data_log && Array.isArray(struct.set_data_log)) {
+                exercise.set_details = struct.set_data_log.map((set: any, idx: number) => ({
+                  set_number: idx + 1,
+                  reps: set.actual_reps,
+                  weight: set.actual_weight,
+                  time_in_seconds: set.actual_duration?.value,
+                  notes: set.notes
+                }));
+              } else if (struct.target_sets || struct.target_reps) {
+                const numSets = typeof struct.target_sets === 'number' ? struct.target_sets : 1;
+                for (let i = 0; i < numSets; i++) {
+                  exercise.set_details.push({
+                    set_number: i + 1,
+                    reps: struct.target_reps,
+                    weight: struct.target_weight,
+                    time_in_seconds: struct.target_duration
+                  });
+                }
+              }
+              
+              if (struct.tempo_code) {
+                exercise.program_template_info = exercise.program_template_info || {};
+                exercise.program_template_info.tempo = struct.tempo_code;
+              }
+              if (struct.rest_after_set) {
+                exercise.program_template_info = exercise.program_template_info || {};
+                exercise.program_template_info.rest = struct.rest_after_set;
+              }
+            }
+            
+            if (activity.performance_metrics) {
+              const perf = activity.performance_metrics;
+              if (perf.distance) {
+                exercise.metrics.push({ type: 'distance', value: perf.distance.value, unit: perf.distance.unit });
+              }
+              if (perf.moving_time) {
+                exercise.metrics.push({ type: 'time', value: perf.moving_time.value, unit: perf.moving_time.unit });
+              }
+              if (perf.avg_pace) {
+                exercise.metrics.push({ type: 'pace', value: perf.avg_pace.value, unit: perf.avg_pace.unit });
+              }
+              if (perf.calories_burned) {
+                exercise.metrics.push({ type: 'calories', value: perf.calories_burned.value, unit: perf.calories_burned.unit });
+              }
+              if (perf.avg_heart_rate) {
+                exercise.metrics.push({ type: 'heart_rate', value: perf.avg_heart_rate.value, unit: perf.avg_heart_rate.unit });
+              }
+            }
+            
+            if (activity.movement_notes) {
+              exercise.total_performance_notes = activity.movement_notes;
+            }
+            
+            exercises.push(exercise);
+          });
+        }
+      });
+    }
+    
+    const transformedSession: any = {
+      date: session.date || 'XXXX-XX-XX',
+      workout_title: session.title || 'Workout',
+      structure_type: session.goal_type || session.complexity_tag,
+      exercises: exercises,
+      overall_session_notes: session.session_notes || session.ocr_source_clean
+    };
+    
+    if (session.bodyweight_kg) {
+      transformedSession.body_metrics = {
+        bodyweight: session.bodyweight_kg
+      };
+    }
+    
+    return transformedSession;
+  });
+  
+  return { sessions };
+}
+
+export async function processWorkoutImage(base64Image: string): Promise<any> {
   try {
     const allExamples = await storage.getReferenceExamples();
     
@@ -342,19 +454,29 @@ export async function processWorkoutImage(base64Image: string): Promise<any[]> {
       }
     }
     
-    if (rawJson) {
-      const data = JSON.parse(rawJson);
-      return Array.isArray(data) ? data : [data];
-    } else {
+    if (!rawJson) {
       throw new Error("Empty response from Gemini");
     }
+    
+    const cleanedJson = cleanJsonString(rawJson);
+    let data;
+    try {
+      data = JSON.parse(cleanedJson);
+    } catch (parseError: any) {
+      console.error("JSON parse error:", parseError);
+      console.error("Raw JSON:", rawJson.substring(0, 500));
+      throw new Error(`Invalid JSON response from AI: ${parseError.message}`);
+    }
+    
+    const dataArray = Array.isArray(data) ? data : [data];
+    return transformToOldSchema(dataArray);
   } catch (error: any) {
     console.error("Gemini error:", error);
     throw new Error(`Failed to process workout image: ${error.message || error}`);
   }
 }
 
-export async function processWorkoutText(text: string): Promise<any[]> {
+export async function processWorkoutText(text: string): Promise<any> {
   try {
     const dynamicPrompt = await buildDynamicPrompt(text);
     
@@ -376,12 +498,22 @@ export async function processWorkoutText(text: string): Promise<any[]> {
       }
     }
     
-    if (rawJson) {
-      const data = JSON.parse(rawJson);
-      return Array.isArray(data) ? data : [data];
-    } else {
+    if (!rawJson) {
       throw new Error("Empty response from Gemini");
     }
+    
+    const cleanedJson = cleanJsonString(rawJson);
+    let data;
+    try {
+      data = JSON.parse(cleanedJson);
+    } catch (parseError: any) {
+      console.error("JSON parse error:", parseError);
+      console.error("Raw JSON:", rawJson.substring(0, 500));
+      throw new Error(`Invalid JSON response from AI: ${parseError.message}`);
+    }
+    
+    const dataArray = Array.isArray(data) ? data : [data];
+    return transformToOldSchema(dataArray);
   } catch (error: any) {
     console.error("Gemini error:", error);
     throw new Error(`Failed to process workout text: ${error.message || error}`);
